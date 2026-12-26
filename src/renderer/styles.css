@@ -87,7 +87,10 @@ input:not([type="range"], [type="checkbox"]):focus { outline: 2px solid var(--te
 /* Πλαϊνή στήλη της αρχικής, σκούρα και στα δύο θέματα */
 .rail { display: flex; flex-direction: column; min-height: 0; padding: 0 14px 14px; background: var(--rail); color: #eef2f7; }
 .rail :focus-visible { outline-color: #fff; }
-.rail-top { flex: none; display: flex; align-items: center; height: 72px; padding-left: calc(env(titlebar-area-x, 0px) + 6px); margin-right: -14px; -webkit-app-region: drag; }
+.rail-top { flex: none; display: flex; align-items: center; height: 72px; padding-left: 6px; margin-right: -14px; -webkit-app-region: drag; }
+/* Στο macOS τα κουμπιά του παραθύρου είναι πάνω αριστερά: το λογότυπο πάει στη σειρά από κάτω τους. */
+.rail-top.mac { height: 112px; align-items: flex-end; padding-bottom: 18px; }
+.rail-top.mac .brand img { height: 34px; }
 .rail > .primary { flex: none; min-height: 42px; margin-bottom: 8px; border-radius: 12px; }
 .rail > .hint { margin-bottom: 18px; text-align: center; color: #92a1b5; }
 .rail nav, .rail-end { flex: none; display: flex; flex-direction: column; gap: 2px; }

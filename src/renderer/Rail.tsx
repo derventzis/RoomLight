@@ -1,5 +1,5 @@
 import type { Apartment } from '../shared/types.ts'
-import { Brand, Icon, shortcut } from './ui.tsx'
+import { Brand, Icon, isMac, shortcut } from './ui.tsx'
 
 export type View = 'all' | 'wip' | 'ready' | 'exported'
 export const statusOf = (a: Apartment): Exclude<View, 'all'> => a.exported ? 'exported' : a.ready ? 'ready' : 'wip'
@@ -25,7 +25,7 @@ export function Rail({ items, view, area, onView, onArea, onNew, onHelp, onSetti
   const areas = [...new Set(items.map(a => a.region))].sort((a, b) => a.localeCompare(b, 'el', { numeric: true }))
   return (
     <aside className="rail">
-      <div className="rail-top"><Brand onDark /></div>
+      <div className={isMac ? 'rail-top mac' : 'rail-top'}><Brand onDark /></div>
       <button className="primary" title={shortcut('N')} onClick={onNew}><Icon name="plus" />New apartment</button>
       <p className="hint">Or drag photos onto the list</p>
       <nav aria-label="Status">
