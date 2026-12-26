@@ -32,6 +32,9 @@ export interface ExportResult {
 }
 
 export interface Api {
+  version(): Promise<string>
+  checkUpdate(): Promise<string | null> // η νέα έκδοση, αν υπάρχει
+  installUpdate(): Promise<'manual' | 'restarting'> // manual: άνοιξε η λήψη στον browser (macOS)
   saveAndExit(id: string): Promise<ExportResult | null>
   moveReady(id: string): Promise<ExportResult | null> // ένα έτοιμο διαμέρισμα στον DONE, όπως είναι
   moveAllReady(ids: string[]): Promise<{ moved: number; failed: string[] } | null> // null: ακυρώθηκε

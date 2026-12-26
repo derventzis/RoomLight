@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Apartment } from '../shared/types.ts'
-import { AUTO_LENS, MAX_STRAIGHTEN, NEUTRAL, centeredCrop, sanitize, type Edit } from '../shared/edit.ts'
+import { AUTO_LENS, MAX_STRAIGHTEN, NEUTRAL, centeredCrop, lightOf, sanitize, type Edit, type Light } from '../shared/edit.ts'
 import { errorText, thumb } from './App.tsx'
 import { PhotoView, type Tool } from './PhotoView.tsx'
 import { DEFAULT_BLUR, MAX_BLUR, type Op } from '../shared/retouch.ts'
@@ -8,13 +8,15 @@ import { Numbering } from './Numbering.tsx'
 import { toggle } from '../shared/order.ts'
 import { Review } from './Review.tsx'
 import type { Settings } from '../shared/settings.ts'
-import { Icon, Slider, TitleBar, isMac, shortcut, useFileDrop, withCommand } from './ui.tsx'
+import { Icon, Slider, TitleBar, count, isMac, shortcut, useFileDrop, withCommand } from './ui.tsx'
 
 interface Props {
   apartment: Apartment
   settings: Settings | null
   onChange(next: Apartment): void
   onMessage(text: string): void
+  onDone(text: string, undo?: () => void): void
+  onHelp(): void
   onSaveAndExit(asIs: boolean): void // asIs: οι έτοιμες φωτογραφίες του φακέλου μένουν όπως είναι
   onHome(): void
   onAddPhotos(paths?: string[]): Promise<void> // χωρίς paths ανοίγει παράθυρο επιλογής
@@ -22,13 +24,17 @@ interface Props {
   onOpenFolder(): void
 }
 
-const TABS = [['light', 'Light & Crop'], ['blur', 'Blur & Remove'], ['order', 'Numbering'], ['save', 'Save & Export']] as const
+const TABS = [['edit', 'Edit'], ['order', 'Numbering'], ['save', 'Save & Export']] as const
 const RATIOS = [['Free', 0], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]] as const
 
-export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndExit, onHome, onAddPhotos, onRemove, onOpenFolder }: Props) {
+// Μένει και όταν ανοίγει άλλο διαμέρισμα.
+let copiedLight: Light | null = null
+const dialogOpen = () => !!document.querySelector('dialog[open]')
+
+export function LightCrop({ apartment, settings, onChange: onApartment, onMessage, onDone, onHelp, onSaveAndExit, onHome, onAddPhotos, onRemove, onOpenFolder }: Props) {
   const [selected, setSelected] = useState<string | null>(null)
   const [edit, setEdit] = useState<Edit>(NEUTRAL)
-  const [tab, setTab] = useState<'light' | 'blur' | 'order' | 'save'>(apartment.ready ? 'save' : 'light')
+  const [tab, setTab] = useState<'edit' | 'order' | 'save'>(apartment.ready ? 'save' : 'edit')
   const [tool, setTool] = useState<Tool>('none')
   const [brush, setBrush] = useState(3) // % της μεγάλης πλευράς της προβολής
   const cropping = tool === 'crop'
@@ -42,6 +48,15 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
   const lastKey = useRef('')
   const strip = useRef<HTMLDivElement>(null)
   const saving = useRef<Promise<void>>(Promise.resolve())
+
+  // Επιλεγμένες στο πλέγμα. Καμία = οι μαζικές ενέργειες ισχύουν για όλες.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const lastPicked = useRef('')
+  const [copied, setCopied] = useState(copiedLight)
+  // Η τελευταία μορφή, και πριν προλάβει να ξανασχεδιαστεί η οθόνη.
+  const latest = useRef(apartment)
+  latest.current = apartment
+  const onChange = (next: Apartment) => { latest.current = next; onApartment(next) }
 
   const report = (e: unknown) => onMessage(errorText(e))
 
@@ -123,11 +138,20 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
   // Με e.code, ώστε να δουλεύουν και με ελληνικό πληκτρολόγιο.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (withCommand(e) && selected && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+      if (e.defaultPrevented || dialogOpen()) return
+      if (withCommand(e) && e.shiftKey && selected && tab === 'edit' && !busy && (e.code === 'KeyC' || e.code === 'KeyV')) {
+        e.preventDefault()
+        if (e.code === 'KeyC') copyLight()
+        else if (copied) change(copied)
+      } else if (withCommand(e) && gridOpen && e.code === 'KeyA') {
+        e.preventDefault()
+        setPicked(new Set(apartment.photos))
+      } else if (e.key === 'Escape' && gridOpen) setPicked(new Set())
+      else if (withCommand(e) && selected && (e.code === 'KeyZ' || e.code === 'KeyY')) {
         e.preventDefault()
         if (e.code === 'KeyY' || e.shiftKey) redo()
         else undo()
-      } else if (withCommand(e) && /^Digit[1-4]$/.test(e.code) && !busy) {
+      } else if (withCommand(e) && /^Digit[1-3]$/.test(e.code) && !busy) {
         e.preventDefault()
         openTab(TABS[Number(e.code.slice(5)) - 1][0])
       } else if (e.code === 'Backslash' && selected && !withCommand(e)) setCompare(true)
@@ -146,7 +170,7 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (busy || !selected || tab === 'order' || tab === 'save' || (e.target as HTMLElement).tagName === 'INPUT') return
+      if (e.defaultPrevented || dialogOpen() || busy || !selected || tab !== 'edit' || (e.target as HTMLElement).tagName === 'INPUT') return
       if (e.key === 'ArrowRight') step(1)
       else if (e.key === 'ArrowLeft') step(-1)
       else if (e.key === 'Escape') tool !== 'none' ? setTool('none') : show(null)
@@ -164,14 +188,55 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
     } catch (e) { report(e) }
   }
 
+  const gridOpen = !selected && tab === 'edit'
+  const chosen = apartment.photos.filter(p => picked.has(p))
+  const targets = chosen.length ? chosen : apartment.photos
+
+  const pick = (photo: string, range: boolean) => {
+    const from = apartment.photos.indexOf(lastPicked.current), to = apartment.photos.indexOf(photo)
+    const next = new Set(chosen)
+    if (range && from >= 0) apartment.photos.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(p => next.add(p))
+    else if (!next.delete(photo)) next.add(photo)
+    lastPicked.current = photo
+    setPicked(next)
+  }
+
+  const saveAll = async (edits: [string, Edit][]) => {
+    let next: Apartment | null = null
+    try { for (const [photo, value] of edits) next = await window.api.saveEdit(apartment.id, photo, value) }
+    finally { if (next) onChange(next) }
+  }
+  // Μια μαζική αλλαγή γράφει πάνω σε χειροκίνητες ρυθμίσεις, γι' αυτό αναιρείται ολόκληρη.
+  const undoTo = (before: [string, Edit][]) => async () => {
+    setBusy(true)
+    try { await saveAll(before) } catch (e) { report(e) }
+    setBusy(false)
+  }
+  const editsOf = (photos: string[]) => photos.map((p): [string, Edit] => [p, sanitize(latest.current.edits?.[p])])
+
+  const copyLight = () => { copiedLight = lightOf(edit); setCopied(copiedLight); onDone('Light copied. Paste it on another photo, or on many from All.') }
+  const pasteLight = async () => {
+    if (!copied) return
+    setBusy(true); onMessage('')
+    try {
+      await flush()
+      const before = editsOf(targets)
+      await saveAll(before.map(([p, e]) => [p, { ...e, ...copied }]))
+      onDone(`Light pasted on ${count(targets.length)}`, undoTo(before))
+    } catch (e) { report(e) }
+    setBusy(false)
+  }
+
   const autoSettings = async () => {
     setBusy(true); onMessage('')
     try {
       await flush()
-      const result = await window.api.auto(apartment.id, selected ? [selected] : apartment.photos)
+      const before = editsOf(targets)
+      const result = await window.api.auto(apartment.id, selected ? [selected] : targets)
       onChange(result.apartment)
       if (selected) { remember(); setEdit(sanitize(result.apartment.edits?.[selected])) }
       if (result.failed.length) onMessage(`Auto settings failed for: ${result.failed.join(', ')}`)
+      else if (!selected) onDone(`Auto settings applied to ${count(targets.length)}`, undoTo(before))
     } catch (e) { report(e) }
     setBusy(false)
   }
@@ -193,10 +258,12 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
   }
 
   const openTab = (name: typeof tab) => {
-    if (name === 'order' || name === 'save') show(null)
+    if (name !== 'edit') show(null)
     setTab(name)
     setTool('none')
   }
+
+  const openPhoto = (photo: string) => { setTab('edit'); show(photo) }
 
   // Δείχνουμε αμέσως τη νέα σειρά και μετά την αποθηκεύουμε.
   const reorder = (photos: string[]) => {
@@ -211,11 +278,11 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
 
   const ops = edit.retouch ?? []
   const setOps = (next: Op[]) => change({ retouch: next })
-  const toolButton = (name: Tool, label: string, icon: 'brush' | 'polygon' | 'eraser') => (
-    <button aria-pressed={tool === name} disabled={busy} onClick={() => setTool(tool === name ? 'none' : name)}><Icon name={icon} />{label}</button>
+  const toolButton = (name: Tool, label: string, icon: 'brush' | 'polygon' | 'eraser', full = label) => (
+    <button aria-pressed={tool === name} aria-label={full} title={full === label ? undefined : full} disabled={busy} onClick={() => setTool(tool === name ? 'none' : name)}><Icon name={icon} />{label}</button>
   )
   const brushSize = (
-    <Slider label="Brush size (or scroll wheel)" min={0.5} max={8} step={0.5} value={brush} onChange={setBrush} />
+    <Slider label="Size" min={0.5} max={8} step={0.5} value={brush} onChange={setBrush} />
   )
 
   // Η αναλογία ακολουθεί τον προσανατολισμό της φωτογραφίας (π.χ. 3:4 στις όρθιες).
@@ -246,11 +313,12 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
           <nav className="tabs" aria-label="Editing stages">
             {TABS.map(([name, label], i) => (
               <button key={name} aria-pressed={tab === name} disabled={busy} title={shortcut(String(i + 1))}
-                onClick={() => openTab(name)}>{label}</button>
+                onClick={() => openTab(name)}><i aria-hidden="true">{i + 1}</i>{label}</button>
             ))}
           </nav>
         )}
         right={<>
+          <button className="icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)" onClick={onHelp}><Icon name="help" /></button>
           <button className="icon" aria-label="Add photos" title="Add photos" disabled={busy}
             onClick={() => addPhotos()}><Icon name="addPhoto" /></button>
           <button className="icon" aria-label="Open folder" title="Open folder" onClick={onOpenFolder}><Icon name="folder" /></button>
@@ -268,8 +336,8 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
             <button disabled={busy} onClick={() => addPhotos()}><Icon name="addPhoto" />Add photos</button>
           </div>
         </div>
-      ) : tab === 'save' ? <Review apartment={apartment} settings={settings} onSave={asIs => { flush().then(() => onSaveAndExit(asIs)) }} />
-        : tab === 'order' ? <Numbering apartment={apartment} onReorder={reorder} onListing={setListing} /> : (
+      ) : tab === 'save' ? <Review apartment={apartment} settings={settings} onOpen={openPhoto} onSave={asIs => { flush().then(() => onSaveAndExit(asIs)) }} />
+        : tab === 'order' ? <Numbering apartment={apartment} onReorder={reorder} onListing={setListing} onOpen={openPhoto} /> : (
         <div className="editor">
           <section className="stage">
             {selected ? (
@@ -302,14 +370,17 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
                 </div>
               </>
             ) : (
-              <div className="grid">
+              <div className={`grid${chosen.length ? ' picking' : ''}`}>
                 {apartment.photos.map(p => (
-                  <div key={p} className="tile">
-                    <button className="sheet" disabled={busy} onClick={() => show(p)}>
+                  <div key={p} className={`tile${picked.has(p) ? ' picked' : ''}`}>
+                    <button className="sheet" disabled={busy}
+                      onClick={e => { if (e.shiftKey || (isMac ? e.metaKey : e.ctrlKey)) pick(p, e.shiftKey); else show(p) }}>
                       <img src={thumb(apartment, p)} alt="" loading="lazy" />
                       <span className="caption"><small title={p}>{p}</small>
                         {apartment.edits?.[p] && <span className="edited" title="Edited"><Icon name="edited" /></span>}</span>
                     </button>
+                    <button className="icon pick" role="checkbox" aria-checked={picked.has(p)} disabled={busy} aria-label={`Select: ${p}`} title="Select (Shift for a range)"
+                      onClick={e => pick(p, e.shiftKey)}><Icon name="check" /></button>
                     <button className="icon trash" disabled={busy} aria-label={`Delete: ${p}`} title="Delete photo"
                       onClick={() => removePhoto(p)}><Icon name="trash" /></button>
                   </div>
@@ -319,36 +390,13 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
           </section>
 
           <aside className="tools">
-            {tab === 'blur' && (!selected ? <p className="hint">Open a photo to blur or remove something.</p> : (
-              <>
-                <section>
-                  <h2>Blur</h2>
-                  {toolButton('brush', 'Blur brush', 'brush')}
-                  {tool === 'brush' && brushSize}
-                  {toolButton('polygon', 'Blur with points', 'polygon')}
-                  {tool === 'polygon' && <p className="hint">Click each corner, or hold the button and draw around the area. Close the shape at the first point or press Enter. Scroll to zoom, hold space to move the photo.</p>}
-                  <Slider label="Blur strength" min={1} max={MAX_BLUR} value={edit.blur ?? DEFAULT_BLUR}
-                    onChange={blur => change({ blur })} onReset={() => change({ blur: DEFAULT_BLUR })} />
-                  <p className="hint">Applies to every blurred area in this photo.</p>
-                </section>
-                <section>
-                  <h2>Remove</h2>
-                  {toolButton('remove', 'Remove object', 'eraser')}
-                  {tool === 'remove' && <>{brushSize}<p className="hint">Paint over a small object, such as a cable or socket.</p></>}
-                </section>
-                <section>
-                  <button disabled={!ops.length} onClick={() => setOps(ops.slice(0, -1))}>Delete last area</button>
-                  <button disabled={!ops.length} onClick={() => setOps([])}>Clear all</button>
-                </section>
-              </>
-            ))}
-
-            {tab === 'light' && <>
               <section>
                 <button className="primary" disabled={busy} onClick={autoSettings}>
                   <Icon name="wand" />{busy ? 'Please wait…' : 'Auto settings'}
                 </button>
-                <p className="hint">{selected ? 'Only for this photo.' : 'For all photos. Open one for more tools.'}</p>
+                {!selected && <p className="hint">{chosen.length ? `For the ${chosen.length} selected.` : 'For all photos. Select some to change only those, or open one for more tools.'}</p>}
+                {!selected && copied && <button disabled={busy} onClick={pasteLight}><Icon name="paste" />Paste light on {chosen.length ? `${chosen.length} selected` : 'all'}</button>}
+                {!selected && chosen.length > 0 && <button className="quiet" onClick={() => setPicked(new Set())}>Clear selection</button>}
               </section>
 
               {selected && (
@@ -359,16 +407,21 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
                     {slider('Contrast', 'contrast')}
                     {slider('Highlights', 'highlights')}
                     {slider('Shadows', 'shadows')}
+                    <div className="pair">
+                      <button disabled={busy} title={isMac ? '⇧⌘C' : 'Ctrl+Shift+C'} onClick={copyLight}><Icon name="copy" />Copy light</button>
+                      <button disabled={busy || !copied} title={isMac ? '⇧⌘V' : 'Ctrl+Shift+V'} onClick={() => copied && change(copied)}><Icon name="paste" />Paste</button>
+                    </div>
                   </section>
                   <section>
-                    <h2>Geometry</h2>
-                    {slider('Straighten', 'straighten', -MAX_STRAIGHTEN, MAX_STRAIGHTEN, 0.1)}
-                    <button disabled={busy} onClick={straighten}><Icon name="level" />Auto straighten</button>
-                    {slider('Lens distortion', 'lens')}
-                    <button disabled={busy} onClick={() => change({ lens: AUTO_LENS })}><Icon name="lens" />Auto Lens Correction</button>
-                  </section>
-                  <section>
-                    <h2>Framing</h2>
+                    <h2>Shape</h2>
+                    <div className="with-auto">
+                      {slider('Straighten', 'straighten', -MAX_STRAIGHTEN, MAX_STRAIGHTEN, 0.1)}
+                      <button disabled={busy} aria-label="Auto straighten" title="Straighten automatically" onClick={straighten}>Auto</button>
+                    </div>
+                    <div className="with-auto">
+                      {slider('Lens', 'lens')}
+                      <button disabled={busy} aria-label="Auto Lens Correction" title="Typical wide-angle correction" onClick={() => change({ lens: AUTO_LENS })}>Auto</button>
+                    </div>
                     <button aria-pressed={cropping} disabled={busy} onClick={() => setTool(cropping ? 'none' : 'crop')}>
                       <Icon name={cropping ? 'check' : 'crop'} />{cropping ? 'Finish crop' : 'Crop'}
                     </button>
@@ -384,11 +437,31 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
                     )}
                   </section>
                   <section>
-                    <button className="quiet" disabled={busy} onClick={() => { setRatio(0); change(NEUTRAL) }}><Icon name="reset" />Reset</button>
+                    <h2>Blur and remove</h2>
+                    <div className="pair">
+                      {toolButton('brush', 'Brush', 'brush', 'Blur brush')}
+                      {toolButton('polygon', 'Points', 'polygon', 'Blur with points')}
+                    </div>
+                    {tool === 'brush' && brushSize}
+                    {tool === 'polygon' && <p className="hint">Click each corner, or hold the button and draw around the area. Close the shape at the first point or press Enter. Scroll to zoom, hold space to move the photo.</p>}
+                    {(tool === 'brush' || tool === 'polygon' || ops.some(o => o.kind !== 'remove')) && (
+                      <Slider label="Strength" min={1} max={MAX_BLUR} value={edit.blur ?? DEFAULT_BLUR}
+                        onChange={blur => change({ blur })} onReset={() => change({ blur: DEFAULT_BLUR })} />
+                    )}
+                    {toolButton('remove', 'Remove object', 'eraser')}
+                    {tool === 'remove' && <>{brushSize}<p className="hint">Paint over a small object, such as a cable or socket.</p></>}
+                    {ops.length > 0 && (
+                      <div className="pair">
+                        <button onClick={() => setOps(ops.slice(0, -1))}>Delete last area</button>
+                        <button onClick={() => setOps([])}>Clear all</button>
+                      </div>
+                    )}
+                  </section>
+                  <section>
+                    <button className="quiet" disabled={busy} title="Blurred and removed areas stay" onClick={() => { setRatio(0); change(NEUTRAL) }}><Icon name="reset" />Reset light and shape</button>
                   </section>
                 </>
               )}
-            </>}
           </aside>
         </div>
       )}

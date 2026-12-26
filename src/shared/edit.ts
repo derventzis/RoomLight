@@ -20,6 +20,9 @@ export interface Edit {
 export interface Pixels { data: Uint8Array | Uint8ClampedArray; width: number; height: number } // RGBA
 
 export const NEUTRAL: Edit = { brightness: 0, contrast: 0, highlights: 0, shadows: 0, straighten: 0, lens: 0, crop: null }
+export type Light = Pick<Edit, 'brightness' | 'contrast' | 'highlights' | 'shadows'>
+// Μόνο το φως αντιγράφεται σε άλλες φωτογραφίες: ίσιωμα, crop και blur είναι της καθεμιάς.
+export const lightOf = ({ brightness, contrast, highlights, shadows }: Edit): Light => ({ brightness, contrast, highlights, shadows })
 export const MAX_STRAIGHTEN = 15
 export const AUTO_LENS = 30
 export const MIN_CROP = 0.05

@@ -5,5 +5,5 @@ export default defineConfig({
   root: 'src/renderer',
   base: './',
   plugins: [react()],
-  build: { outDir: '../../dist/renderer', emptyOutDir: true }
+  build: { outDir: '../../dist/renderer', emptyOutDir: true, assetsInlineLimit: 0 } // αλλιώς οι μικρές γραμματοσειρές γίνονται data: και τις κόβει το CSP
 })

@@ -19,16 +19,18 @@ const ICONS = {
   crop: 'M5.500 2v12.500H18M2 5.500h12.500V18', level: 'M2.500 12.500l15-5M4 16.500h12', lens: 'M4 4c2.500 1 9.500 1 12 0-1 2.500-1 9.500 0 12-2.500-1-9.500-1-12 0 1-2.500 1-9.500 0-12z',
   brush: 'M16.500 3.500l-7 7M9.500 10.500c-3-.5-4 1.500-4 3.500 0 1-1 2-2.500 2 4 1.500 8 0 7.500-4.500z',
   polygon: 'M4 6l8-2.500 4.500 6L12 16l-7-2z', eraser: 'M8 16.500L3.500 12l8-8.500 5 5-8 8M7.500 7.800l5 5M8 16.500h8.500',
+  help: 'M10 2.500a7.500 7.500 0 100 15 7.500 7.500 0 000-15M7.800 8a2.200 2.200 0 114.400 0c0 1.500-2.200 1.700-2.200 3.300M10 14v.1',
+  copy: 'M7.500 7.500h9v9h-9zM12.500 7.500v-4h-9v9h4', paste: 'M7 4.500H4.500v12h11v-12H13M7 3h6v3H7z',
   reset: 'M4 4v4h4M4.500 8A6.500 6.500 0 1110 16.500'
 }
 export const Icon = ({ name }: { name: keyof typeof ICONS }) => (
   <svg className="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d={ICONS[name]} /></svg>
 )
 
-export const Brand = () => (
+export const Brand = ({ onDark }: { onDark?: boolean }) => (
   <h1 className="brand">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcSet={logoDark} />
+      <source media={onDark ? 'all' : '(prefers-color-scheme: dark)'} srcSet={logoDark} />
       <img src={logoLight} alt="RoomLight" />
     </picture>
   </h1>

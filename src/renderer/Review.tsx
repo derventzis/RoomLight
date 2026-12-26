@@ -9,10 +9,11 @@ interface Props {
   apartment: Apartment
   settings: Settings | null
   onSave(asIs: boolean): void
+  onOpen(photo: string): void
 }
 
 // Τελικός έλεγχος: οι φωτογραφίες με την τελική σειρά και μεγάλη προβολή αν μείνει ο δείκτης 1".
-export function Review({ apartment, settings, onSave }: Props) {
+export function Review({ apartment, settings, onSave, onOpen }: Props) {
   const [big, setBig] = useState<string | null>(null)
   const timer = useRef(0)
   const { photos, ready } = apartment
@@ -35,6 +36,7 @@ export function Review({ apartment, settings, onSave }: Props) {
             <li key={p} className={`sheet review${excluded.has(p) ? ' excluded' : ''}`}
               onMouseEnter={() => { leave(); timer.current = window.setTimeout(() => setBig(p), 1000) }}
               onMouseLeave={leave}>
+              <button className="open" aria-label={`Open: ${p}`} onClick={() => onOpen(p)} />
               <strong className="number">{photoNumber(i, photos.length)}</strong>
               <img src={thumb(apartment, p)} alt={p} />
               {excluded.has(p) && <span className="tag">Not in listing</span>}
@@ -67,7 +69,7 @@ export function Review({ apartment, settings, onSave }: Props) {
             <p className="hint">To replace them with new ones made from the originals, use Save &amp; Export.</p>
           </>}
           <button className={ready ? '' : 'primary'} onClick={() => onSave(false)}>Save &amp; Export</button>
-          <p className="hint">Hover over a photo for a larger view.</p>
+          <p className="hint">Hover over a photo for a larger view, or click it to edit.</p>
         </section>
       </aside>
       {big !== null && (

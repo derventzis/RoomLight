@@ -15,7 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Μια έκδοση που βγήκε δεν αλλάζει ποτέ: νέα αρχεία βγαίνουν μόνο με νέο version στο package.json.
+  # Το Release μένει πρόχειρο (draft) ώσπου να περάσουν όλα, για να μη βρουν οι εφαρμογές μισή ενημέρωση.
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      upload: ${{ steps.release.outputs.upload }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: release
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = none ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "RoomLight $tag" --notes "Windows: RoomLight-Setup.exe. Mac (M1 or newer): RoomLight-arm64.dmg."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$draft" = false ]; then echo "upload=false"; else echo "upload=true"; fi >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -24,7 +47,7 @@ jobs:
       matrix:
         # Το πακέτο για Apple Silicon φτιάχνεται σε Mac Intel, γιατί τα μηχανήματα arm64 του GitHub συχνά δεν έχουν θέση.
         include:
-          - { name: Windows, os: windows-latest, args: --win nsis --x64, file: RoomLight-Setup.exe }
+          - { name: Windows, os: windows-latest, args: --win nsis --x64, file: RoomLight-Setup.exe, extra: release/latest.yml release/RoomLight-Setup.exe.blockmap }
           - { name: macOS, os: macos-15-intel, args: --mac dir --x64, file: RoomLight-arm64.dmg }
     steps:
       - uses: actions/checkout@v7
@@ -72,17 +95,24 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Test-Path $app.FullName); $i++) { Start-Sleep 1 }
           if (Test-Path $app.FullName) { throw 'Uninstall left the app behind' }
           Write-Host "OK installed at $($app.FullName), $($links.Count) shortcuts, uninstalled"
+      - name: Update an older version by itself
+        if: runner.os == 'Windows'
+        run: node scripts/update-test.mjs
       # Στα Releases και όχι στα Artifacts, γιατί εκείνα έχουν μικρό όριο χώρου στον λογαριασμό.
-      # Τα αρχεία αντικαθίστανται μέχρι να αλλάξει το version στο package.json.
-      - name: Put the file in the release
+      - name: Put the files in the draft release
+        if: needs.prepare.outputs.upload == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          tag="v$(node -p "require('./package.json').version")"
-          gh release view "$tag" >/dev/null 2>&1 \
-            || gh release create "$tag" --target "$GITHUB_SHA" --title "RoomLight $tag" --notes "Windows: RoomLight-Setup.exe. Mac (M1 or newer): RoomLight-arm64.dmg." \
-            || gh release view "$tag" >/dev/null
-          mv release/smoke.png "release/screenshot-${{ matrix.name }}.png"
-          gh release upload "$tag" "release/${{ matrix.file }}" "release/screenshot-${{ matrix.name }}.png" --clobber
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "release/${{ matrix.file }}" ${{ matrix.extra }} --clobber
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.upload == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "${{ needs.prepare.outputs.tag }}" --draft=false --latest --target "$GITHUB_SHA"

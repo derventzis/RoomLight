@@ -1,9 +1,13 @@
+import { useEffect, useState } from 'react'
 import { POSITIONS, placeWatermark, type Settings, type Watermark } from '../shared/settings.ts'
 import { Slider } from './ui.tsx'
 
 interface Props {
   settings: Settings
   sample: string | null // μικρογραφία για την προεπισκόπηση
+  update: string | null
+  onCheckUpdate(): void
+  onUpdate(): void
   onChange(patch: Partial<Settings>): void
   onPickWorkDir(): void
   onPickExportDir(): void
@@ -14,7 +18,9 @@ interface Props {
 const NAMES = ['Top left', 'Top', 'Top right', 'Left', 'Centre', 'Right', 'Bottom left', 'Bottom', 'Bottom right']
 export const logoUrl = (rev: number) => `thumb://watermark-logo/logo?v=${rev}`
 
-export function SettingsPage({ settings, sample, onChange, onPickWorkDir, onPickExportDir, onPickLogo, onRemoveLogo }: Props) {
+export function SettingsPage({ settings, sample, update, onCheckUpdate, onUpdate, onChange, onPickWorkDir, onPickExportDir, onPickLogo, onRemoveLogo }: Props) {
+  const [version, setVersion] = useState('')
+  useEffect(() => { window.api.version().then(setVersion, () => {}) }, [])
   const { watermark, logo } = settings
   const set = (patch: Partial<Watermark>) => onChange({ watermark: { ...watermark, ...patch } })
   // Οι διαστάσεις της μικρογραφίας. Τα ποσοστά ισχύουν ίδια σε κάθε μέγεθος.
@@ -77,6 +83,15 @@ export function SettingsPage({ settings, sample, onChange, onPickWorkDir, onPick
             </div>
           </div>
         )}
+      </section>
+
+      <section>
+        <h2>Updates</h2>
+        <div className="folder">
+          <div><h3>RoomLight {version}</h3>
+            <p className="hint">{update ? `Version ${update} is available.` : 'New versions are shown on the home screen.'}</p></div>
+          {update ? <button className="primary" onClick={onUpdate}>Update now</button> : <button onClick={onCheckUpdate}>Check for updates</button>}
+        </div>
       </section>
     </main>
   )

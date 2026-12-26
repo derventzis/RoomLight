@@ -3,7 +3,9 @@ import type { AddResult, Apartment, Api } from '../shared/types.ts'
 import { NewApartment } from './NewApartment.tsx'
 import { LightCrop } from './LightCrop.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
-import { Home } from './Home.tsx'
+import { Home, byPlace } from './Home.tsx'
+import { Shortcuts } from './Shortcuts.tsx'
+import { Rail, type View } from './Rail.tsx'
 import { Setup } from './Setup.tsx'
 import { Brand, Icon, Modal, TitleBar, shortcut, withCommand } from './ui.tsx'
 import type { Settings } from '../shared/settings.ts'
@@ -17,7 +19,8 @@ export const thumb = (a: Apartment, photo: string) =>
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
 
-interface Notice { text: string; ok?: boolean; exportedId?: string } // exportedId: ανοίγει τον τελικό φάκελο
+interface Notice { text: string; ok?: boolean; exportedId?: string; next?: Apartment; undo?: () => void; stay?: boolean }
+// exportedId: ανοίγει τον τελικό φάκελο, next: το επόμενο διαμέρισμα σε εξέλιξη
 
 export function App() {
   const [items, setItems] = useState<Apartment[]>([])
@@ -29,7 +32,18 @@ export function App() {
   const [progress, setProgress] = useState<string | null>(null)
   const [job, setJob] = useState('') // τίτλος της δουλειάς που τρέχει
   const [query, setQuery] = useState('')
+  const [view, setView] = useState<View>('all')
+  const [area, setArea] = useState<string | null>(null)
+  const [update, setUpdate] = useState<string | null>(null)
+  const [help, setHelp] = useState(false)
   useEffect(() => window.api.onProgress(text => setProgress(current => current === null ? null : text)), [])
+
+  // Απλή επιβεβαίωση, χωρίς κουμπί: φεύγει μόνη της για να μην κρύβει τα εργαλεία.
+  useEffect(() => {
+    if (!notice?.ok || notice.undo || notice.exportedId || notice.stay) return
+    const timer = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   const setMessage = (text: string) => setNotice(text ? { text } : null)
   const fail = (e: unknown) => setMessage(errorText(e))
@@ -64,6 +78,26 @@ export function App() {
     return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop) }
   }, [])
 
+  // Στην εκκίνηση και κάθε λίγες ώρες, αθόρυβα: χωρίς internet η εφαρμογή δουλεύει κανονικά.
+  useEffect(() => {
+    const look = () => { window.api.checkUpdate().then(setUpdate, () => {}) }
+    look()
+    const timer = setInterval(look, 4 * 3600_000)
+    return () => clearInterval(timer)
+  }, [])
+  const checkNow = () => {
+    setNotice(null)
+    window.api.checkUpdate().then(next => {
+      setUpdate(next)
+      if (!next) setNotice({ text: 'You have the latest version.', ok: true })
+    }).catch(fail)
+  }
+  const installUpdate = () => working('Updating RoomLight', async () => {
+    if (await window.api.installUpdate() === 'manual')
+      setNotice({ text: 'The download opened in your browser. When it finishes, quit RoomLight, open the file and drag RoomLight to Applications, replacing the old one.', ok: true, stay: true })
+    else await new Promise(() => {}) // μένει κλειδωμένη ώσπου να κλείσει μόνη της
+  })
+
   const settingsAction = (action: Promise<Settings>) => {
     setNotice(null)
     action.then(next => { setSettings(next); return reload() }).catch(fail)
@@ -97,7 +131,8 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!home || creating || progress !== null || !withCommand(e)) return
+      if (e.code === 'F1' && !creating && progress === null) { e.preventDefault(); setHelp(true) }
+      if (help || !home || creating || progress !== null || !withCommand(e)) return
       // Με e.code, ώστε να δουλεύουν και με ελληνικό πληκτρολόγιο.
       if (e.code === 'KeyN') { e.preventDefault(); setCreating([]) }
       else if (e.code === 'KeyF') { e.preventDefault(); document.getElementById('search')?.focus() }
@@ -110,14 +145,20 @@ export function App() {
   // Ώσπου να διαβαστούν οι ρυθμίσεις, να μην αναβοσβήνει λάθος οθόνη.
   if (!settings && !notice) return <TitleBar left={null} />
 
+  // Η περιοχή μπορεί να άδειασε στο μεταξύ.
+  const shownArea = items.some(a => a.region === area) ? area : null
   const step = progress?.match(/(\d+) of (\d+)/)
 
   return (
-    <>
+    <div className={home ? 'shell' : 'shell plain'}>
+      {home && <Rail items={items} view={view} area={shownArea} onView={setView} onArea={setArea}
+        onNew={() => setCreating([])} onHelp={() => setHelp(true)} onSettings={openSettings}
+        update={update} onUpdate={installUpdate} />}
+      <div className="column">
       {!open && <TitleBar
         left={<>
           {inSettings && <button className="icon" aria-label="Home" title="Home" onClick={goHome}><Icon name="back" /></button>}
-          {inSettings ? <h1>Settings</h1> : <Brand />}
+          {inSettings ? <h1>Settings</h1> : !home && <Brand />}
         </>}
         center={home && items.length > 0 && (
           <label className="search" title={shortcut('F')}>
@@ -126,10 +167,7 @@ export function App() {
               onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery('') }} />
           </label>
         )}
-        right={home && <>
-          <button className="icon" aria-label="Settings" title={`Settings (${shortcut(',')})`} onClick={openSettings}><Icon name="settings" /></button>
-          <button className="primary" title={shortcut('N')} onClick={() => setCreating([])}><Icon name="plus" />New apartment</button>
-        </>} />}
+ />}
 
       {needsSetup && !inSettings ? (
         <Setup settings={settings}
@@ -137,13 +175,15 @@ export function App() {
           onPickExportDir={() => settingsAction(window.api.pickExportDir())} />
       ) : inSettings ? (
         settings && <SettingsPage settings={settings} sample={withPhoto ? thumb(withPhoto, withPhoto.photos[0]) : null}
+          update={update} onCheckUpdate={checkNow} onUpdate={installUpdate}
           onChange={changeSettings}
           onPickWorkDir={() => settingsAction(window.api.pickWorkDir())}
           onPickExportDir={() => settingsAction(window.api.pickExportDir())}
           onPickLogo={() => settingsAction(window.api.pickLogo())}
           onRemoveLogo={() => settingsAction(window.api.removeLogo())} />
       ) : open ? (
-        <LightCrop key={open.id} apartment={open} settings={settings} onMessage={setMessage} onHome={goHome}
+        <LightCrop key={open.id} apartment={open} settings={settings} onMessage={setMessage} onHome={goHome} onHelp={() => setHelp(true)}
+          onDone={(text, undo) => setNotice({ text, ok: true, undo })}
           onAddPhotos={async paths => {
             const result = await window.api.addPhotos(open.id, paths)
             if (result) await done(result)
@@ -154,11 +194,13 @@ export function App() {
             const result = await (asIs ? window.api.moveReady(open.id) : window.api.saveAndExit(open.id))
             if (!result) return
             setOpenId(null)
-            setNotice({ text: `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, exportedId: open.id })
+            const waiting = items.filter(a => a.id !== open.id && !a.exported && !a.ready && a.photos.length).sort(byPlace)
+            const next = waiting.find(a => byPlace(a, open) > 0) ?? waiting[0]
+            setNotice({ text: `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, exportedId: open.id, next })
           })}
           onChange={next => setItems(all => all.map(a => a.id === next.id ? next : a))} />
       ) : (
-        <Home items={items} query={query} onError={fail}
+        <Home items={items} query={query} view={view} area={shownArea} onError={fail}
           onOpen={id => { setOpenId(id); setNotice(null) }}
           onCreate={paths => setCreating(paths)}
           onMoveReady={ids => working('Moving to DONE', async () => {
@@ -169,11 +211,15 @@ export function App() {
           })} />
       )}
 
+      </div>
+
       {notice && (
         <div className={`toast${notice.ok ? ' ok' : ''}`} role={notice.ok ? 'status' : 'alert'}>
           {notice.ok && <Icon name="check" />}
           <p>{notice.text}</p>
           {notice.exportedId && <button onClick={() => { window.api.openFolder(notice.exportedId!).catch(fail) }}>Open folder</button>}
+          {notice.next && <button className="primary" onClick={() => { setOpenId(notice.next!.id); setNotice(null) }}>Next: {notice.next.address}</button>}
+          {notice.undo && <button onClick={() => { setNotice(null); notice.undo!() }}><Icon name="undo" />Undo</button>}
           <button className="icon" aria-label="Dismiss message" onClick={() => setNotice(null)}><Icon name="close" /></button>
         </div>
       )}
@@ -188,11 +234,13 @@ export function App() {
         </Modal>
       )}
 
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
+
       {creating && (
         <NewApartment regions={[...new Set(items.map(a => a.region))]} initial={creating}
           onClose={() => setCreating(null)}
           onCreated={() => { setQuery(''); return reload() }} />
       )}
-    </>
+    </div>
   )
 }

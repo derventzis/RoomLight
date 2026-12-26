@@ -3,6 +3,7 @@ import { existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createStore } from './store.ts'
+import { checkUpdate, installUpdate } from './updates.ts'
 import { inside } from './folders.ts'
 
 const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff']
@@ -44,9 +45,9 @@ app.whenReady().then(async () => {
   // δεξιά στα Windows, αριστερά στο macOS. Το CSS αφήνει χώρο με τα env(titlebar-area-*).
   const mac = process.platform === 'darwin'
   const overlay = () => ({
-    height: 55, color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#f2f2f2' : '#1b1c1e'
+    height: 55, color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#eef2f7' : '#16243a'
   })
-  const background = () => nativeTheme.shouldUseDarkColors ? '#1f2021' : '#efefef'
+  const background = () => nativeTheme.shouldUseDarkColors ? '#10161f' : '#eef1f5'
   // Χωρίς χτισμένη εφαρμογή (npm start) το εικονίδιο δεν έρχεται από το exe ή το .app.
   const icon = path.join(__dirname, 'icon.png')
   if (mac && !app.isPackaged) app.dock?.setIcon(icon)
@@ -181,6 +182,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('removeLogo', () => store.removeLogo())
 
   const progress = (text: string) => { if (!win.isDestroyed()) win.webContents.send('progress', text) }
+
+  ipcMain.handle('version', () => app.getVersion())
+  ipcMain.handle('checkUpdate', () => checkUpdate())
+  // Πριν κλείσει για την εγκατάσταση, τελειώνει ό,τι γράφεται ακόμη στον δίσκο.
+  ipcMain.handle('installUpdate', () => installUpdate(progress, async () => { await store.idle(); flushed = true }))
 
   // false όταν δεν υπάρχει φάκελος DONE και ο χρήστης δεν διάλεξε.
   const haveDone = async () => {

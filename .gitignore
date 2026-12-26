@@ -3,3 +3,5 @@ dist
 release
 .DS_Store
 .claude/
+release-old/
+old.json

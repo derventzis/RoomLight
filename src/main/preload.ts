@@ -4,6 +4,9 @@ import type { Api } from '../shared/types.ts'
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
 
 contextBridge.exposeInMainWorld('api', {
+  version: call('version'),
+  checkUpdate: call('checkUpdate'),
+  installUpdate: call('installUpdate'),
   list: call('list'),
   pickPhotos: call('pickPhotos'),
   create: call('create'),
