@@ -16,6 +16,7 @@ Desktop εφαρμογή για υπάλληλο μεσιτικού γραφεί
 
 ## Τεχνικά
 
+- Το repository προορίζεται για public: ποτέ πραγματικές διευθύνσεις, ονόματα ή email σε κώδικα, tests, σημειώσεις και commits. Στα παραδείγματα «SAMPLE 1», «Δοκιμής 26». Τα commits με το noreply email του GitHub (τοπικό `git config`).
 - Electron, React, TypeScript, Vite (renderer), esbuild (main/preload), sharp (εικόνες).
 - `src/main/` (main.ts, preload.ts, store.ts, folders.ts, exporter.ts), `src/renderer/`, `src/shared/`, `tests/`.
 - `npm install`, `npm start`, `npm test` (Node 22 ή νεότερο).
