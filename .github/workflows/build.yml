@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Νέο push ακυρώνει το build που τρέχει ήδη, για να μην ξοδεύονται λεπτά.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Κάθε επεξεργαστής χτίζεται στο δικό του μηχάνημα, γιατί το sharp έχει ξεχωριστά binaries.
+        include:
+          - { name: Windows, os: windows-latest, args: --win portable --x64, file: RoomLight.exe }
+          - { name: macOS-Apple-Silicon, os: macos-latest, args: --mac dmg --arm64, file: RoomLight-arm64.dmg }
+          - { name: macOS-Intel, os: macos-15-intel, args: --mac dmg --x64, file: RoomLight-x64.dmg }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Open the packaged app
+        run: node scripts/smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RoomLight-${{ matrix.name }}
+          path: release/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: release/smoke.png
+          if-no-files-found: ignore
+          retention-days: 7

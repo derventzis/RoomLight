@@ -1,0 +1,64 @@
+{
+  "name": "photo-prep",
+  "version": "0.1.0",
+  "description": "Photo preparation for a real estate office",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && node scripts/build-main.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test tests/*.test.ts",
+    "dist:win": "npm run build && electron-builder --win portable --x64",
+    "dist:mac": "npm run build && electron-builder --mac dmg"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  },
+  "author": "photo-prep",
+  "build": {
+    "appId": "gr.photoprep.app",
+    "productName": "RoomLight",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "package.json",
+      "!**/node_modules/@img/*linux*/**",
+      "!**/node_modules/@img/sharp-wasm32/**"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sharp/**",
+      "**/node_modules/@img/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "RoomLight.exe"
+    },
+    "mac": {
+      "identity": "-",
+      "hardenedRuntime": false,
+      "category": "public.app-category.photography",
+      "icon": "build/icon-mac.png"
+    },
+    "dmg": {
+      "artifactName": "RoomLight-${arch}.dmg"
+    }
+  }
+}
