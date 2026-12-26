@@ -15,7 +15,7 @@ Desktop εφαρμογή για την προετοιμασία φωτογραφ
 ## Για προγραμματιστές
 Node.js 22 ή νεότερο. `npm install`, `npm start`, `npm test`. Πακέτα: `npm run dist:win` ή, πάνω σε Mac, `npm run dist:mac`.
 
-Νέα έκδοση: αλλαγή του `version` στο `package.json` και push στο `main`. Το GitHub χτίζει, δοκιμάζει και δημοσιεύει.
+Νέα έκδοση: αλλαγή του `version` στο `package.json` και push στο `main`.
 
 ## Άδεια
 Copyright (c) 2026 derventzis. All rights reserved. Η εφαρμογή χρησιμοποιείται δωρεάν. Ο κώδικας είναι μόνο για ανάγνωση και δεν επιτρέπεται αντιγραφή, αλλαγή ή διανομή χωρίς άδεια. Δες το [LICENSE](LICENSE).
