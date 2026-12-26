@@ -11,10 +11,9 @@
 Η πρώτη εκτέλεση χρειάζεται internet, για να κατέβει το Electron.
 
 ## Έτοιμα αρχεία από το GitHub
-Κάθε push στο `main` χτίζει την εφαρμογή για Windows και macOS (Actions → Build → Artifacts, για 7 ημέρες):
-- `RoomLight-Windows`: `RoomLight.exe`, χωρίς εγκατάσταση
-- `RoomLight-macOS-Apple-Silicon`: Mac με επεξεργαστή M1 ή νεότερο
-- `RoomLight-macOS-Intel`: παλαιότερα Mac με Intel
+Κάθε push στο `main` χτίζει την εφαρμογή και βάζει τα αρχεία στα Releases:
+- `RoomLight.exe`: Windows, χωρίς εγκατάσταση
+- `RoomLight-arm64.dmg`: Mac με επεξεργαστή M1 ή νεότερο
 
 Χειροκίνητα: Actions → Build → Run workflow.
 

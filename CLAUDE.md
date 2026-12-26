@@ -32,7 +32,7 @@ Desktop εφαρμογή για υπάλληλο μεσιτικού γραφεί
   - Exported διαμέρισμα ξανανοίγει με την πρώτη αλλαγή (αντιγράφεται στο WIP)· το νέο Save & Export αντικαθιστά τα δικά μας αρχεία στον ίδιο φάκελο. Το WIP υπερισχύει των exported.
   - Παλιά δεδομένα της εφαρμογής (`apartments.json`, `exported/`) μεταφέρονται αυτόματα στους φακέλους.
 - Οι μικρογραφίες σερβίρονται με το πρωτόκολλο `thumb://`. Δέχονται jpg, png, webp, tiff. **Όχι HEIC.**
-- Portable exe: `npm run dist:win` → `release/RoomLight.exe` (χωρίς υπογραφή). Στο GitHub: `.github/workflows/build.yml` χτίζει Windows, macOS arm64 και x64 σε κάθε push και ανοίγει το πακέτο με το `scripts/smoke.mjs`.
+- Portable exe: `npm run dist:win` → `release/RoomLight.exe` (χωρίς υπογραφή). Στο GitHub: `.github/workflows/build.yml` χτίζει Windows και macOS arm64 (ο χρήστης έχει M5) σε κάθε push, τα βάζει στα Releases και ανοίγει το πακέτο με το `scripts/smoke.mjs`.
   - Όταν χτίστηκε από Linux χρειάστηκε πρώτα `npm i --no-save --force @img/sharp-win32-x64@<έκδοση του sharp>`.
 - Βήμα 2: η επεξεργασία δεν αλλάζει τα αρχεία· αποθηκεύεται στο `apartment.json` (`edits`). `src/shared/edit.ts` (`render`) είναι κοινό για προεπισκόπηση και μικρογραφίες και θα χρησιμοποιηθεί στο export. Οι αυτόματες ρυθμίσεις είναι στο `src/shared/analyze.ts` (τοπικά, χωρίς μοντέλα).
 - Βήμα 3: `edits[photo].retouch` (`src/shared/retouch.ts`, `inpaint.ts`), σε συντεταγμένες της αρχικής φωτογραφίας. Οι αφαιρέσεις υπολογίζονται σε πλήρη ανάλυση στο main (`sourcePixels` στο store) και φυλάγονται στο `patches` του διαμερίσματος.

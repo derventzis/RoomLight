@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # για το Release
 
 # Νέο push ακυρώνει το build που τρέχει ήδη, για να μην ξοδεύονται λεπτά.
 concurrency:
@@ -25,8 +25,7 @@ jobs:
         # Κάθε επεξεργαστής χτίζεται στο δικό του μηχάνημα, γιατί το sharp έχει ξεχωριστά binaries.
         include:
           - { name: Windows, os: windows-latest, args: --win portable --x64, file: RoomLight.exe }
-          - { name: macOS-Apple-Silicon, os: macos-latest, args: --mac dmg --arm64, file: RoomLight-arm64.dmg }
-          - { name: macOS-Intel, os: macos-15-intel, args: --mac dmg --x64, file: RoomLight-x64.dmg }
+          - { name: macOS, os: macos-latest, args: --mac dmg --arm64, file: RoomLight-arm64.dmg }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -39,17 +38,17 @@ jobs:
       - run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Open the packaged app
         run: node scripts/smoke.mjs
-      - uses: actions/upload-artifact@v7
-        with:
-          name: RoomLight-${{ matrix.name }}
-          path: release/${{ matrix.file }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: screenshot-${{ matrix.name }}
-          path: release/smoke.png
-          if-no-files-found: ignore
-          retention-days: 7
+      # Στα Releases και όχι στα Artifacts, γιατί εκείνα έχουν μικρό όριο χώρου στον λογαριασμό.
+      # Τα αρχεία αντικαθίστανται μέχρι να αλλάξει το version στο package.json.
+      - name: Put the file in the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --target "$GITHUB_SHA" --title "RoomLight $tag" --notes "Windows: RoomLight.exe. Mac (M1 or newer): RoomLight-arm64.dmg." \
+            || gh release view "$tag" >/dev/null
+          mv release/smoke.png "release/screenshot-${{ matrix.name }}.png"
+          gh release upload "$tag" "release/${{ matrix.file }}" "release/screenshot-${{ matrix.name }}.png" --clobber
