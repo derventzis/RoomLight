@@ -8,7 +8,8 @@ import { _electron } from 'playwright-core'
 import sharp from 'sharp'
 
 const inApp = 'RoomLight.app/Contents/MacOS/RoomLight'
-const candidates = process.platform === 'win32'
+// Το SMOKE_APP δείχνει την εγκατεστημένη εφαρμογή αντί για το πακέτο.
+const candidates = process.env.SMOKE_APP ? [process.env.SMOKE_APP] : process.platform === 'win32'
   ? ['release/win-unpacked/RoomLight.exe']
   : [`release/mac-arm64/${inApp}`, `release/mac/${inApp}`]
 const executablePath = candidates.map(p => path.resolve(p)).find(existsSync)

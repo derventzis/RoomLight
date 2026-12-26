@@ -12,7 +12,7 @@
 
 ## Έτοιμα αρχεία από το GitHub
 Κάθε push στο `main` χτίζει την εφαρμογή και βάζει τα αρχεία στα Releases:
-- `RoomLight.exe`: Windows, χωρίς εγκατάσταση
+- `RoomLight-Setup.exe`: Windows, εγκατάσταση για τον τρέχοντα χρήστη (μενού Έναρξη και επιφάνεια εργασίας)
 - `RoomLight-arm64.dmg`: Mac με επεξεργαστή M1 ή νεότερο
 
 Χειροκίνητα: Actions → Build → Run workflow.
