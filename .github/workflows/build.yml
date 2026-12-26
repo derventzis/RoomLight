@@ -22,10 +22,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Κάθε επεξεργαστής χτίζεται στο δικό του μηχάνημα, γιατί το sharp έχει ξεχωριστά binaries.
+        # Το πακέτο για Apple Silicon φτιάχνεται σε Mac Intel, γιατί τα μηχανήματα arm64 του GitHub συχνά δεν έχουν θέση.
         include:
           - { name: Windows, os: windows-latest, args: --win nsis --x64, file: RoomLight-Setup.exe }
-          - { name: macOS, os: macos-15, args: --mac dmg --arm64, file: RoomLight-arm64.dmg }
+          - { name: macOS, os: macos-15-intel, args: --mac dir --x64, file: RoomLight-arm64.dmg }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,6 +38,22 @@ jobs:
       - run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Open the packaged app
         run: node scripts/smoke.mjs
+      # Το ίδιο app δοκιμάστηκε μόλις ως x64. Εδώ αλλάζουν μόνο τα binaries, και ελέγχεται ότι είναι όλα arm64.
+      - name: Package for Apple Silicon
+        if: runner.os == 'macOS'
+        run: |
+          npm ci --ignore-scripts --os=darwin --cpu=arm64
+          npx electron-builder --mac dmg --arm64 --publish never
+          app=release/mac-arm64/RoomLight.app
+          native=$(find "$app/Contents/Resources" -name '*.node' -o -name '*.dylib')
+          echo "$native"
+          echo "$native" | grep -q 'sharp-darwin-arm64.*\.node'
+          echo "$native" | grep -q 'libvips.*\.dylib'
+          { echo "$app/Contents/MacOS/RoomLight"; echo "$native"; } | while read -r file; do
+            [ "$(lipo -archs "$file")" = arm64 ] || { echo "Not arm64: $file"; exit 1; }
+          done
+          codesign --verify --deep --strict "$app"
+          hdiutil verify release/RoomLight-arm64.dmg
       - name: Install, open and uninstall
         if: runner.os == 'Windows'
         shell: pwsh
