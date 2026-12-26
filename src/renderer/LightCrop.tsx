@@ -326,7 +326,7 @@ export function LightCrop({ apartment, settings, onChange, onMessage, onSaveAndE
                   {toolButton('brush', 'Blur brush', 'brush')}
                   {tool === 'brush' && brushSize}
                   {toolButton('polygon', 'Blur with points', 'polygon')}
-                  {tool === 'polygon' && <p className="hint">Click each corner. Close the shape by clicking the first point or pressing Enter. Drag points to adjust them.</p>}
+                  {tool === 'polygon' && <p className="hint">Click each corner, or hold the button and draw around the area. Close the shape at the first point or press Enter. Scroll to zoom, hold space to move the photo.</p>}
                   <Slider label="Blur strength" min={1} max={MAX_BLUR} value={edit.blur ?? DEFAULT_BLUR}
                     onChange={blur => change({ blur })} onReset={() => change({ blur: DEFAULT_BLUR })} />
                   <p className="hint">Applies to every blurred area in this photo.</p>

@@ -84,3 +84,31 @@ test('άκυρες τιμές καθαρίζονται', () => {
   assert.equal(e.straighten, 0)
   assert.deepEqual(e.crop, { x: 0.5, y: 0, w: 0.5, h: 0.5 })
 })
+
+// Δωμάτιο με κάμερα που γέρνει κατά `roll` μοίρες και κοιτάει λίγο κάτω: οι τοίχοι συγκλίνουν.
+function room(roll: number, pitch: number, walls: number[]) {
+  const W = 900, H = 675, half = Math.hypot(W, H) / 2, r = Math.tan(roll * Math.PI / 180)
+  const data = new Uint8ClampedArray(W * H * 4).fill(255)
+  for (let y = 0; y < H; y++) {
+    const v = (y - H / 2) / half
+    for (let x = 0; x < W; x++) {
+      let shade = 0
+      for (let part = 0; part < 8; part++) { // μαλακές ακμές, όπως σε φωτογραφία
+        const u = (x + part / 8 - W / 2) / half
+        const base = (u - r * v) / (1 - pitch * v) // σταθερό πάνω σε κάθε κατακόρυφη ευθεία του χώρου
+        shade += (120 + 90 * (walls.filter(w => base > w).length % 2)) / 8
+      }
+      data.fill(shade, (y * W + x) * 4, (y * W + x) * 4 + 3)
+    }
+  }
+  return { data, width: W, height: H }
+}
+
+test('auto straighten ξεχωρίζει την κλίση από την προοπτική', () => {
+  for (const pitch of [0, 0.2, -0.2]) {
+    for (const roll of [0, 2.5, -4]) {
+      const fix = autoStraighten(room(roll, pitch, [-0.6, -0.45, 0.3, 0.65]))
+      assert.ok(Math.abs(fix - roll) <= 0.4, `roll ${roll}, pitch ${pitch}: ${fix}`)
+    }
+  }
+})

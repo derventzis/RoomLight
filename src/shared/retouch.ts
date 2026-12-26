@@ -29,6 +29,26 @@ export function sanitizeOps(ops: unknown): Op[] {
   return out
 }
 
+// Κρατάει μόνο τα σημεία που χρειάζονται, ώστε η γραμμή να μην ξεφεύγει πάνω από `tolerance` pixel (Ramer–Douglas–Peucker).
+export function simplify(points: Point[], width: number, height: number, tolerance: number): Point[] {
+  const keep = new Set([0, points.length - 1])
+  const parts = [[0, points.length - 1]]
+  while (parts.length) {
+    const [from, to] = parts.pop()!
+    const a = points[from], dx = (points[to].x - a.x) * width, dy = (points[to].y - a.y) * height
+    const len = dx * dx + dy * dy
+    let far = tolerance, at = 0
+    for (let i = from + 1; i < to; i++) {
+      const x = (points[i].x - a.x) * width, y = (points[i].y - a.y) * height
+      const t = len ? Math.min(1, Math.max(0, (x * dx + y * dy) / len)) : 0
+      const d = Math.hypot(x - t * dx, y - t * dy)
+      if (d > far) { far = d; at = i }
+    }
+    if (at) { keep.add(at); parts.push([from, at], [at, to]) }
+  }
+  return points.filter((_, i) => keep.has(i))
+}
+
 interface Rect { x: number; y: number; w: number; h: number }
 
 // Ορθογώνιο γύρω από την περιοχή, με περιθώριο `pad` pixel, μέσα στην εικόνα. null αν είναι όλη έξω.
@@ -46,14 +66,17 @@ export function rasterize(op: Op, width: number, height: number, rect: Rect, mas
   const pts = op.points.map(p => ({ x: p.x * width - rect.x, y: p.y * height - rect.y }))
   if (op.kind === 'polygon') {
     for (let row = 0; row < rect.h; row++) {
-      const y = row + 0.5, cuts: number[] = []
+      const y = row + 0.5, cuts: { x: number; turn: number }[] = []
       pts.forEach((a, i) => {
         const b = pts[(i + 1) % pts.length]
-        if ((a.y > y) !== (b.y > y)) cuts.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x))
+        if ((a.y > y) !== (b.y > y)) cuts.push({ x: a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x), turn: b.y > a.y ? 1 : -1 })
       })
-      cuts.sort((a, b) => a - b)
-      for (let i = 0; i + 1 < cuts.length; i += 2) {
-        const from = Math.max(0, Math.round(cuts[i])), to = Math.min(rect.w, Math.round(cuts[i + 1]))
+      cuts.sort((a, b) => a.x - b.x)
+      // Μέσα είναι ό,τι κυκλώνει η γραμμή, ακόμη κι αν τέμνει τον εαυτό της. Αλλιώς μένουν τρύπες χωρίς blur.
+      for (let i = 0, turns = 0; i + 1 < cuts.length; i++) {
+        turns += cuts[i].turn
+        if (!turns) continue
+        const from = Math.max(0, Math.round(cuts[i].x)), to = Math.min(rect.w, Math.round(cuts[i + 1].x))
         if (to > from) mask.fill(1, row * rect.w + from, row * rect.w + to)
       }
     }

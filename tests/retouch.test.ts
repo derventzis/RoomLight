@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NEUTRAL, isNeutral, sanitize, sourceToView, viewToSource, type Pixels } from '../src/shared/edit.ts'
-import { applyBlur, bounds, rasterize, type Op } from '../src/shared/retouch.ts'
+import { applyBlur, bounds, rasterize, simplify, type Op } from '../src/shared/retouch.ts'
 import { inpaint } from '../src/shared/inpaint.ts'
 
 function image(width: number, height: number, shade: (x: number, y: number) => number): Pixels {
@@ -64,4 +64,23 @@ test('μεγαλύτερη ένταση κρύβει και μεγάλες λε�
   assert.ok(contrast(8) < 10)
   assert.equal(sanitize({ blur: 99 }).blur, 10)
   assert.equal(sanitize({ blur: 4 }).blur, undefined)
+})
+
+test('η ελεύθερη γραμμή κρατάει το σχήμα της με λίγα σημεία', () => {
+  const circle = Array.from({ length: 400 }, (_, i) => ({ x: 0.5 + 0.2 * Math.cos(i / 400 * 2 * Math.PI), y: 0.5 + 0.2 * Math.sin(i / 400 * 2 * Math.PI) }))
+  const few = simplify(circle, 1000, 1000, 1)
+  assert.ok(few.length > 12 && few.length < 80, String(few.length))
+  const area = (points: typeof circle) => {
+    const mask = new Uint8Array(1000 * 1000)
+    rasterize({ kind: 'polygon', points, r: 0 }, 1000, 1000, { x: 0, y: 0, w: 1000, h: 1000 }, mask)
+    return mask.reduce((a, b) => a + b, 0)
+  }
+  assert.ok(Math.abs(area(few) / area(circle) - 1) < 0.01)
+})
+
+test('γραμμή που τέμνει τον εαυτό της δεν αφήνει τρύπα', () => {
+  const loop = [[.1, .1], [.9, .1], [.9, .9], [.1, .9], [.1, .1], [.3, .3], [.7, .3], [.7, .7], [.3, .7], [.3, .3]].map(([x, y]) => ({ x, y }))
+  const mask = new Uint8Array(100 * 100)
+  rasterize({ kind: 'polygon', points: loop, r: 0 }, 100, 100, { x: 0, y: 0, w: 100, h: 100 }, mask)
+  assert.equal(mask[50 * 100 + 50], 1)
 })

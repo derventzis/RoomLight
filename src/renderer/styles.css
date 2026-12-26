@@ -167,8 +167,8 @@ progress::-webkit-progress-value { background: var(--sign); transition: width .2
 .frame { position: relative; line-height: 0; overflow: hidden; touch-action: none; }
 .frame[hidden] { display: none; }
 canvas { max-width: 100cqw; max-height: 100cqh; }
-.zoomer { position: absolute; right: 10px; bottom: 10px; z-index: 2; }
-.zoomer.icon:not([aria-pressed="true"]) { background: var(--panel); }
+.zoomer { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: flex; align-items: center; background: var(--panel); border-radius: 8px; }
+.zoomer .level { min-width: 58px; padding: 0 4px; background: none; font-size: 13px; font-variant-numeric: tabular-nums; }
 .before { position: absolute; top: 10px; left: 10px; z-index: 2; padding: 4px 10px; border-radius: 6px; background: #000b; color: #fff; }
 .strip { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; flex: none; }
 .strip button { flex: none; padding: 0; border-radius: 6px; overflow: hidden; opacity: .65; transition: opacity .12s; }
@@ -203,10 +203,12 @@ canvas { max-width: 100cqw; max-height: 100cqh; }
 .cropbox .n, .cropbox .s { cursor: ns-resize; } .cropbox .e, .cropbox .w { cursor: ew-resize; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .overlay.painting { cursor: crosshair; }
-.overlay polygon, .overlay polyline { fill: #ffb21a33; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.overlay polygon, .overlay polyline { fill: #ffb21a33; stroke: #fff; stroke-width: calc(1.5px / var(--zoom, 1)); vector-effect: non-scaling-stroke; }
 .overlay .stroke { fill: none; stroke: #ffb21a99; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
-.overlay .cursor { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; filter: drop-shadow(0 0 1px #000); }
-.overlay .dot { fill: #ffb21a; stroke: #1b1c1e; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: move; }
+.overlay .cursor { fill: none; stroke: #fff; stroke-width: calc(1.5px / var(--zoom, 1)); vector-effect: non-scaling-stroke; pointer-events: none; filter: drop-shadow(0 0 1px #000); }
+.overlay .dot { fill: #ffb21a; stroke: #1b1c1e; stroke-width: calc(1.5px / var(--zoom, 1)); vector-effect: non-scaling-stroke; cursor: move; }
+.overlay .dense .dot { opacity: 0; }
+.overlay .dense:hover .dot { opacity: 1; }
 .working { position: absolute; inset: 0; display: grid; place-items: center; background: #0006; color: #fff; line-height: 1.4; }
 .viewer.free .frame { cursor: grab; }
 .viewer.hand, .viewer.hand * { cursor: grab !important; }
