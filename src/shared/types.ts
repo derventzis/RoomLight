@@ -1,4 +1,5 @@
 import type { Edit, Pixels } from './edit.ts'
+import type { CodeCount } from './codes.ts'
 import type { Op } from './retouch.ts'
 import type { Settings } from './settings.ts'
 
@@ -41,7 +42,12 @@ export interface Api {
   pickWorkDir(): Promise<Settings>
   onProgress(listener: (text: string) => void): () => void
   list(): Promise<Apartment[]>
-  pickPhotos(): Promise<string[]>
+  pickPhotos(inDone?: boolean): Promise<string[]> // inDone: το παράθυρο ανοίγει στον φάκελο DONE
+  makeCopies(paths: string[], total: number, percent: number): Promise<number> // πόσα κομμένα αντίγραφα έγιναν
+  countCodes(): Promise<CodeCount | null> // ζητάει φάκελο· null: ακυρώθηκε
+  pickZip(name: string): Promise<string | null> // πού θα γραφτεί το ZIP της τελευταίας μέτρησης· null: ακυρώθηκε
+  makeZip(): Promise<number> // πόσα αρχεία μπήκαν
+  showResult(): Promise<void> // τα τελευταία αντίγραφα ή το ZIP στον Explorer ή στον Finder
   create(region: string, address: string, paths: string[]): Promise<AddResult>
   addPhotos(id: string, dropped?: string[]): Promise<AddResult | null> // χωρίς `dropped` ανοίγει παράθυρο επιλογής
   dropped(file: File): Promise<string[]> // φωτογραφίες από αρχείο ή φάκελο που σύρθηκε στο παράθυρο

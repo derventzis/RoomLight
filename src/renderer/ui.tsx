@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type R
 
 // Εικονίδια 20×20, μόνο γραμμές, ώστε να ακολουθούν το χρώμα του κειμένου.
 const ICONS = {
+  calendar: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500',
+  hash: 'M7.500 3l-2 14M14.500 3l-2 14M3.500 7.500h14M2.500 12.500h14',
   back: 'M12 4l-6 6 6 6', next: 'M8 4l6 6-6 6', plus: 'M10 4v12M4 10h12', close: 'M5 5l10 10M15 5L5 15',
   check: 'M4 10.5l4 4 8-9', search: 'M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11M13 13l4 4',
   settings: 'M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4',

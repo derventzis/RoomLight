@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { AddResult, Apartment, Api } from '../shared/types.ts'
 import { NewApartment } from './NewApartment.tsx'
+import { Codes } from './Codes.tsx'
+import { Copies } from './Copies.tsx'
 import { LightCrop } from './LightCrop.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { Home, byPlace } from './Home.tsx'
@@ -19,8 +21,8 @@ export const thumb = (a: Apartment, photo: string) =>
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
 
-interface Notice { text: string; ok?: boolean; exportedId?: string; next?: Apartment; undo?: () => void; stay?: boolean }
-// exportedId: ανοίγει τον τελικό φάκελο, next: το επόμενο διαμέρισμα σε εξέλιξη
+interface Notice { text: string; ok?: boolean; folder?: () => Promise<void>; next?: Apartment; undo?: () => void; stay?: boolean }
+// folder: ανοίγει τον φάκελο με το αποτέλεσμα, next: το επόμενο διαμέρισμα σε εξέλιξη
 
 export function App() {
   const [items, setItems] = useState<Apartment[]>([])
@@ -35,12 +37,14 @@ export function App() {
   const [view, setView] = useState<View>('all')
   const [area, setArea] = useState<string | null>(null)
   const [update, setUpdate] = useState<string | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [counting, setCounting] = useState(false)
   const [help, setHelp] = useState(false)
   useEffect(() => window.api.onProgress(text => setProgress(current => current === null ? null : text)), [])
 
   // Απλή επιβεβαίωση, χωρίς κουμπί: φεύγει μόνη της για να μην κρύβει τα εργαλεία.
   useEffect(() => {
-    if (!notice?.ok || notice.undo || notice.exportedId || notice.stay) return
+    if (!notice?.ok || notice.undo || notice.folder || notice.stay) return
     const timer = setTimeout(() => setNotice(null), 3000)
     return () => clearTimeout(timer)
   }, [notice])
@@ -131,8 +135,8 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'F1' && !creating && progress === null) { e.preventDefault(); setHelp(true) }
-      if (help || !home || creating || progress !== null || !withCommand(e)) return
+      if (e.code === 'F1' && !creating && !copying && !counting && progress === null) { e.preventDefault(); setHelp(true) }
+      if (help || !home || creating || copying || counting || progress !== null || !withCommand(e)) return
       // Με e.code, ώστε να δουλεύουν και με ελληνικό πληκτρολόγιο.
       if (e.code === 'KeyN') { e.preventDefault(); setCreating([]) }
       else if (e.code === 'KeyF') { e.preventDefault(); document.getElementById('search')?.focus() }
@@ -152,7 +156,7 @@ export function App() {
   return (
     <div className={home ? 'shell' : 'shell plain'}>
       {home && <Rail items={items} view={view} area={shownArea} onView={setView} onArea={setArea}
-        onNew={() => setCreating([])} onHelp={() => setHelp(true)} onSettings={openSettings}
+        onNew={() => setCreating([])} onCopies={() => setCopying(true)} onCodes={() => setCounting(true)} onHelp={() => setHelp(true)} onSettings={openSettings}
         update={update} onUpdate={installUpdate} />}
       <div className="column">
       {!open && <TitleBar
@@ -196,7 +200,7 @@ export function App() {
             setOpenId(null)
             const waiting = items.filter(a => a.id !== open.id && !a.exported && !a.ready && a.photos.length).sort(byPlace)
             const next = waiting.find(a => byPlace(a, open) > 0) ?? waiting[0]
-            setNotice({ text: `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, exportedId: open.id, next })
+            setNotice({ text: `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, folder: () => window.api.openFolder(open.id), next })
           })}
           onChange={next => setItems(all => all.map(a => a.id === next.id ? next : a))} />
       ) : (
@@ -217,7 +221,7 @@ export function App() {
         <div className={`toast${notice.ok ? ' ok' : ''}`} role={notice.ok ? 'status' : 'alert'}>
           {notice.ok && <Icon name="check" />}
           <p>{notice.text}</p>
-          {notice.exportedId && <button onClick={() => { window.api.openFolder(notice.exportedId!).catch(fail) }}>Open folder</button>}
+          {notice.folder && <button onClick={() => { notice.folder!().catch(fail) }}>Open folder</button>}
           {notice.next && <button className="primary" onClick={() => { setOpenId(notice.next!.id); setNotice(null) }}>Next: {notice.next.address}</button>}
           {notice.undo && <button onClick={() => { setNotice(null); notice.undo!() }}><Icon name="undo" />Undo</button>}
           <button className="icon" aria-label="Dismiss message" onClick={() => setNotice(null)}><Icon name="close" /></button>
@@ -235,6 +239,24 @@ export function App() {
       )}
 
       {help && <Shortcuts onClose={() => setHelp(false)} />}
+
+      {counting && <Codes onClose={() => setCounting(false)} onZip={name => {
+        setCounting(false)
+        working('Creating ZIP', async () => {
+          const files = await window.api.makeZip()
+          setNotice({ text: `${name} created with ${files === 1 ? '1 file' : `${files} files`}.`, ok: true, folder: window.api.showResult })
+        })
+      }} />}
+
+      {copying && (
+        <Copies onClose={() => setCopying(false)} onMake={(paths, total, percent) => {
+          setCopying(false)
+          working('Cropped copies', async () => {
+            const made = await window.api.makeCopies(paths, total, percent)
+            setNotice({ text: made === 1 ? '1 copy created.' : `${made} copies created.`, ok: true, folder: window.api.showResult })
+          })
+        }} />
+      )}
 
       {creating && (
         <NewApartment regions={[...new Set(items.map(a => a.region))]} initial={creating}

@@ -4,7 +4,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createStore } from './store.ts'
 import { checkUpdate, installUpdate } from './updates.ts'
+import { countAll } from './codes.ts'
 import { inside } from './folders.ts'
+import { folderName } from './exporter.ts'
+import type { CodeCount } from '../shared/codes.ts'
 
 const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff']
 const isPhoto = (file: string) => PHOTO_TYPES.includes(path.extname(file).slice(1).toLowerCase())
@@ -66,9 +69,9 @@ app.whenReady().then(async () => {
     if (!mac) win.setTitleBarOverlay(overlay())
   })
 
-  const pick = async () => {
+  const pick = async (defaultPath?: string) => {
     const r = await dialog.showOpenDialog(win, {
-      title: 'Choose photos',
+      title: 'Choose photos', defaultPath,
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Photos', extensions: PHOTO_TYPES }]
     })
@@ -79,8 +82,8 @@ app.whenReady().then(async () => {
   // Το UI μπορεί να εισάγει μόνο αρχεία που διάλεξε ο ίδιος ο χρήστης.
   const picked = new Set<string>()
   ipcMain.handle('list', () => store.list())
-  ipcMain.handle('pickPhotos', async () => {
-    const paths = await pick()
+  ipcMain.handle('pickPhotos', async (_e, inDone?: boolean) => {
+    const paths = await pick(inDone ? (await store.settings()).exportDir ?? undefined : undefined)
     paths.forEach(p => picked.add(p))
     return paths
   })
@@ -182,6 +185,39 @@ app.whenReady().then(async () => {
   ipcMain.handle('removeLogo', () => store.removeLogo())
 
   const progress = (text: string) => { if (!win.isDestroyed()) win.webContents.send('progress', text) }
+
+  let result = '' // ό,τι φτιάχτηκε τελευταίο, για το «Open folder»
+  ipcMain.handle('makeCopies', async (_e, paths: string[], total: number, percent: number) => {
+    const copies = await store.makeCopies(paths.filter(p => picked.has(p)), total, percent, progress)
+    result = copies[0]
+    return copies.length
+  })
+  ipcMain.handle('showResult', () => { if (result) shell.showItemInFolder(result) })
+
+  // Το UI δίνει μόνο το όνομα: φάκελοι και θέση έρχονται από τα παράθυρα που απάντησε ο χρήστης.
+  let counted: CodeCount | null = null, zipTarget = '', zipDir = app.getPath('downloads')
+  ipcMain.handle('pickZip', async (_e, name: string) => {
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Save ZIP', defaultPath: path.join(zipDir, `${folderName(name.replace(/\.zip$/i, ''))}.zip`),
+      filters: [{ name: 'ZIP file', extensions: ['zip'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    zipTarget = /\.zip$/i.test(r.filePath) ? r.filePath : `${r.filePath}.zip`
+    zipDir = path.dirname(zipTarget)
+    return path.basename(zipTarget)
+  })
+  ipcMain.handle('makeZip', async () => {
+    if (!counted?.folders.length || !zipTarget) throw new Error('Count the codes of a folder first.')
+    const files = await store.makeZip(counted.root, counted.folders.map(f => f.path), zipTarget, progress)
+    result = zipTarget
+    return files
+  })
+  ipcMain.handle('countCodes', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Folder to count', properties: ['openDirectory'], defaultPath: (await store.settings()).exportDir ?? undefined
+    })
+    return r.canceled ? null : counted = await countAll(r.filePaths[0])
+  })
 
   ipcMain.handle('version', () => app.getVersion())
   ipcMain.handle('checkUpdate', () => checkUpdate())

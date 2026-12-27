@@ -107,6 +107,12 @@ input:not([type="range"], [type="checkbox"]):focus { outline: 2px solid var(--te
 .rail-end { margin-top: auto; padding-top: 12px; }
 .update { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; padding: 13px; border-radius: 12px; background: #ffffff14; }
 .rail .update button { justify-content: center; }
+/* Σε χαμηλό παράθυρο να χωράνε όλα, ακόμη και με το μήνυμα ενημέρωσης. */
+@media (max-height: 740px) {
+  .rail > .hint { display: none; }
+  .rail nav:not(.areas) button, .rail-end > button { min-height: 32px; }
+  .rail h2 { margin-top: 12px; }
+}
 
 /* Αρχική */
 .home { padding: 0 32px 40px; }
@@ -151,6 +157,21 @@ dialog::backdrop { background: #0a0f16a6; }
 .dialog h2 { font-size: 22px; letter-spacing: -.02em; }
 .field { display: flex; flex-direction: column; gap: 6px; position: relative; font-weight: 550; }
 .field input { font-weight: 400; }
+.codes-total { display: flex; align-items: baseline; gap: 10px; }
+.codes-total strong { font-size: 32px; letter-spacing: -.02em; }
+.codes { margin: 0; padding: 0; list-style: none; max-height: min(300px, 100vh - 520px); min-height: 60px; overflow-y: auto; border-top: 1px solid var(--line); }
+.codes li { display: flex; align-items: center; gap: 16px; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.codes li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.codes small { display: block; opacity: .7; }
+.codes output { font-weight: 650; font-variant-numeric: tabular-nums; }
+.date label { display: flex; flex-direction: column; gap: 6px; }
+.date label input { padding-right: 40px; }
+.date label input[aria-invalid="true"] { border-color: var(--danger, #d9534f); }
+.date .icon { position: absolute; right: 3px; bottom: 3px; min-height: 0; width: 32px; height: 32px; background: none; }
+/* Αόρατο, αλλά στη θέση του: από εδώ ανοίγει το ημερολόγιο. */
+.date .calendar { position: absolute; left: 0; bottom: 0; width: 100%; height: 36px; opacity: 0; pointer-events: none; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.field-row input { width: 100%; }
 .suggestions { position: absolute; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 190px; overflow: auto; z-index: 1;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-weight: 400; }
 .suggestions li { padding: 7px 10px; border-radius: 6px; cursor: pointer; }

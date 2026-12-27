@@ -8,6 +8,8 @@ import { autoStraighten, autoTone } from '../shared/analyze.ts'
 import { applyBlur, sanitizeOps, type Op } from '../shared/retouch.ts'
 import { loadPixels, fromPixels, sourcePixels } from './images.ts'
 import { buildOutput, contentKey, renderPhoto } from './exporter.ts'
+import { makeCopies } from './copies.ts'
+import { makeZip } from './zip.ts'
 import { adoptLocal, doneFolder, exists, indexFile, patchesOf, publish, rawOf, readApartment, readJson, remove as removeDir,
   rename, reopen, discard, scanDone, scanWip, thumbOf, wipFolder, legacyFolder, readWip, wipEntry, hasOutput, carryExtras, moveToDone, writeApartment, writeIndex, type Entry } from './folders.ts'
 import { sanitizeSettings, type Settings } from '../shared/settings.ts'
@@ -288,6 +290,10 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
       known.delete(id)
       return { path: doneFolder(exportDir, record) }
     }),
+
+    // Στη σειρά με τα υπόλοιπα, ώστε να μη μετακινηθεί ο φάκελος ούτε να κλείσει η εφαρμογή στη μέση.
+    makeCopies: (...args: Parameters<typeof makeCopies>) => serial(() => makeCopies(...args)),
+    makeZip: (...args: Parameters<typeof makeZip>) => serial(() => makeZip(...args)),
 
     logoPath,
     saveSettings: (patch: Partial<Settings>) => updateSettings(current => ({ ...current, ...patch })),
