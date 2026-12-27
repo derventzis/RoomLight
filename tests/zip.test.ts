@@ -34,13 +34,16 @@ test('το ZIP έχει ολόκληρους τους φακέλους με κω
   assert.equal(count, 3)
   assert.match(steps[0], /^\d+ of 1 MB$/)
 
-  // Το tar των Windows και του macOS διαβάζει ZIP: ανεξάρτητος έλεγχος από τη βιβλιοθήκη που το έγραψε.
+  // Ανεξάρτητος έλεγχος από τη βιβλιοθήκη που το έγραψε: .NET στα Windows, tar στο macOS.
+  // Όχι tar στα Windows: σε αγγλικό σύστημα δεν διαβάζει ελληνικά ονόματα.
   if (process.platform === 'linux') return
   const out = path.join(base, 'out')
   await fs.mkdir(out)
-  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot!, 'System32', 'tar.exe') : 'tar'
   await fs.copyFile(target, path.join(base, 'a.zip'))
-  execFileSync(tar, ['-xf', 'a.zip', '-C', 'out'], { cwd: base })
+  if (process.platform === 'win32') execFileSync(path.join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference = 'Stop'; [void][Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem'); [IO.Compression.ZipFile]::ExtractToDirectory($env:ZIP_IN, $env:ZIP_OUT)"
+  ], { env: { ...process.env, ZIP_IN: path.join(base, 'a.zip'), ZIP_OUT: out } })
+  else execFileSync('tar', ['-xf', 'a.zip', '-C', 'out'], { cwd: base })
   const found = (await fs.readdir(out, { recursive: true, withFileTypes: true })).filter(e => e.isFile())
     .map(e => path.relative(out, path.join(e.parentPath, e.name)).replaceAll('\\', '/').normalize('NFC')).sort()
   assert.deepEqual(found, ['Κέντρο/Ερμού 10 (1234)/01.jpg', 'Κέντρο/Ερμού 10 (1234)/INTERNET/AGGELIA/01.jpg', 'Κέντρο/Ερμού 10 (1234)/μέσα (5)/x.jpg'])
