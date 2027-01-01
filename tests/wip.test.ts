@@ -24,7 +24,7 @@ async function setup(t: TestContext) {
     await store.saveSettings({ workDir: wip, exportDir: done })
     return store
   }
-  const flat = path.join(wip, 'ALIMOS', 'SAMPLE 38')
+  const flat = path.join(wip, 'ALIMOS', 'SAMPLE 38 (1234)')
   await photo(path.join(flat, '2.jpeg'), '#222222')
   await photo(path.join(flat, '10.jpeg'), '#aaaaaa')
   await photo(path.join(flat, 'INTERNET', 'old.jpeg'))
@@ -38,7 +38,7 @@ test('υπάρχων φάκελος του WIP εμφανίζεται, επεξ�
   const { done, bin, photo, device, flat, store } = await setup(t)
   const before = await names(flat)
   const [found] = await store.list()
-  assert.deepEqual([found.region, found.address, found.photos, found.exported], ['ALIMOS', 'SAMPLE 38', ['2.jpeg', '10.jpeg'], undefined])
+  assert.deepEqual([found.region, found.address, found.photos, found.exported], ['ALIMOS', 'SAMPLE 38 (1234)', ['2.jpeg', '10.jpeg'], undefined])
   await fs.stat(await store.thumbPath(found.id, '2.jpeg'))
   await store.preview(found.id, '2.jpeg')
   assert.deepEqual(await names(flat), before, 'το άνοιγμα δεν γράφει τίποτα στον φάκελο')
@@ -60,10 +60,10 @@ test('υπάρχων φάκελος του WIP εμφανίζεται, επεξ�
   assert.ok(await store.hasOutput(found.id))
 
   const { path: target } = await store.saveAndExit(found.id, () => {})
-  assert.equal(target, path.join(done, 'ALIMOS', 'SAMPLE 38'))
+  assert.equal(target, path.join(done, 'ALIMOS', 'SAMPLE 38 (1234)'))
   assert.deepEqual(await fs.readFile(path.join(target, '02.jpeg')), original)
   assert.equal(await fs.readFile(path.join(target, 'tour.mp4'), 'utf8'), 'video')
-  await fs.stat(path.join(bin, 'SAMPLE 38', 'INTERNET', 'old.jpeg'))
+  await fs.stat(path.join(bin, 'SAMPLE 38 (1234)', 'INTERNET', 'old.jpeg'))
   const items = await store.list()
   assert.deepEqual([items.length, !!items[0].exported], [1, true])
 
@@ -118,7 +118,7 @@ test('φάκελος που αντιγράφηκε ή μετονομάστηκε
   await fs.cp(flat, path.join(wip, 'ALIMOS', 'SAMPLE 8'), { recursive: true })
   const both = await store.list()
   assert.equal(new Set(both.map(a => a.id)).size, 2)
-  assert.deepEqual(both.map(a => a.address).sort(), ['SAMPLE 38', 'SAMPLE 8'])
+  assert.deepEqual(both.map(a => a.address).sort(), ['SAMPLE 38 (1234)', 'SAMPLE 8'])
   await fs.rename(path.join(wip, 'ALIMOS'), path.join(wip, 'VOULA'))
   assert.ok((await store.list()).every(a => a.region === 'VOULA' && a.photos[0] === '10.jpeg'))
 })
@@ -140,7 +140,7 @@ test('έτοιμο διαμέρισμα αναγνωρίζεται και περ
   await assert.rejects(store.moveReady(id), /have changed/)
   await store.saveEdit(id, '2.jpeg', NEUTRAL)
 
-  const target = path.join(done, 'ALIMOS', 'SAMPLE 38')
+  const target = path.join(done, 'ALIMOS', 'SAMPLE 38 (1234)')
   await photo(path.join(target, 'άλλο.jpeg')) // υπάρχων φάκελος στον DONE δεν πειράζεται
   const list = async (dir: string) => (await fs.readdir(dir, { recursive: true })).filter(f => !f.startsWith('.photoprep')).sort()
   const before = await list(flat), bytes = await fs.readFile(path.join(flat, 'INTERNET', 'old.jpeg'))

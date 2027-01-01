@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('api', {
   saveAndExit: call('saveAndExit'),
   moveReady: call('moveReady'),
   moveAllReady: call('moveAllReady'),
+  addCode: call('addCode'),
+  moveCoded: call('moveCoded'),
   pickWorkDir: call('pickWorkDir'),
   onProgress: (listener: (text: string) => void) => {
     const handler = (_e: unknown, text: string) => listener(text)

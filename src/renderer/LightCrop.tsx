@@ -17,6 +17,7 @@ interface Props {
   onMessage(text: string): void
   onDone(text: string, undo?: () => void): void
   onHelp(): void
+  onAddCode(): void
   onSaveAndExit(asIs: boolean): void // asIs: οι έτοιμες φωτογραφίες του φακέλου μένουν όπως είναι
   onHome(): void
   onAddPhotos(paths?: string[]): Promise<void> // χωρίς paths ανοίγει παράθυρο επιλογής
@@ -31,10 +32,10 @@ const RATIOS = [['Free', 0], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9]] a
 let copiedLight: Light | null = null
 const dialogOpen = () => !!document.querySelector('dialog[open]')
 
-export function LightCrop({ apartment, settings, onChange: onApartment, onMessage, onDone, onHelp, onSaveAndExit, onHome, onAddPhotos, onRemove, onOpenFolder }: Props) {
+export function LightCrop({ apartment, settings, onChange: onApartment, onMessage, onDone, onHelp, onAddCode, onSaveAndExit, onHome, onAddPhotos, onRemove, onOpenFolder }: Props) {
   const [selected, setSelected] = useState<string | null>(null)
   const [edit, setEdit] = useState<Edit>(NEUTRAL)
-  const [tab, setTab] = useState<'edit' | 'order' | 'save'>(apartment.ready ? 'save' : 'edit')
+  const [tab, setTab] = useState<'edit' | 'order' | 'save'>(apartment.ready || apartment.waiting ? 'save' : 'edit')
   const [tool, setTool] = useState<Tool>('none')
   const [brush, setBrush] = useState(3) // % της μεγάλης πλευράς της προβολής
   const cropping = tool === 'crop'
@@ -336,7 +337,7 @@ export function LightCrop({ apartment, settings, onChange: onApartment, onMessag
             <button disabled={busy} onClick={() => addPhotos()}><Icon name="addPhoto" />Add photos</button>
           </div>
         </div>
-      ) : tab === 'save' ? <Review apartment={apartment} settings={settings} onOpen={openPhoto} onSave={asIs => { flush().then(() => onSaveAndExit(asIs)) }} />
+      ) : tab === 'save' ? <Review apartment={apartment} settings={settings} onOpen={openPhoto} onAddCode={onAddCode} onSave={asIs => { flush().then(() => onSaveAndExit(asIs)) }} />
         : tab === 'order' ? <Numbering apartment={apartment} onReorder={reorder} onListing={setListing} onOpen={openPhoto} /> : (
         <div className="editor">
           <section className="stage">

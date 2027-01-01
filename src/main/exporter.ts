@@ -14,9 +14,9 @@ import { fromPixels, sourcePixels } from './images.ts'
 const LISTING = 'AGGELIA'
 const hash = (value: unknown) => createHash('sha1').update(JSON.stringify(value)).digest('hex')
 
-// Ό,τι από το διαμέρισμα επηρεάζει τα τελικά αρχεία.
+// Ό,τι από το διαμέρισμα επηρεάζει τις τελικές φωτογραφίες. Όχι το όνομα: αλλάζει όταν μπαίνει ο κωδικός.
 export const contentKey = (a: Apartment) => hash([
-  a.region, a.address, a.photos, a.photos.filter(p => a.noListing?.includes(p)),
+  a.photos, a.photos.filter(p => a.noListing?.includes(p)),
   a.photos.map(p => a.edits?.[p] ?? null)
 ])
 
@@ -43,6 +43,10 @@ async function addWatermark(image: Buffer, mark: Mark): Promise<Buffer> {
     .jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer()
 }
 
+// Το όνομα ενός πρωτοτύπου στον τελικό φάκελο: ο αριθμός της σειράς του.
+export const numbered = (photo: string, index: number, total: number) =>
+  photoNumber(index, total) + path.extname(photo).toLowerCase()
+
 export async function buildOutput(
   apartment: Apartment,
   options: { outDir: string; raw(photo: string): string; patches(photo: string): string; watermark: Mark | null },
@@ -61,7 +65,7 @@ export async function buildOutput(
     const raw = options.raw(photo), patches = options.patches(photo)
     const number = photoNumber(i, photos.length)
     // Τα πρωτότυπα αντιγράφονται αυτούσια, με το όνομα της σειράς τους.
-    const rawFile = number + path.extname(photo).toLowerCase()
+    const rawFile = numbered(photo, i, photos.length)
     rawFiles.push(rawFile)
     await fs.copyFile(raw, path.join(tmp, rawFile))
 

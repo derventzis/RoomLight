@@ -2,7 +2,7 @@ import type { Apartment } from '../shared/types.ts'
 import { Brand, Icon, isMac, shortcut } from './ui.tsx'
 
 export type View = 'all' | 'wip' | 'ready' | 'exported'
-export const statusOf = (a: Apartment): Exclude<View, 'all'> => a.exported ? 'exported' : a.ready ? 'ready' : 'wip'
+export const statusOf = (a: Apartment): Exclude<View, 'all'> => a.exported || a.waiting ? 'exported' : a.ready ? 'ready' : 'wip'
 
 interface Props {
   items: Apartment[]

@@ -1,6 +1,6 @@
 {
   "name": "photo-prep",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Photo preparation for a real estate office",
   "main": "dist/main.js",
   "scripts": {

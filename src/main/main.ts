@@ -7,7 +7,7 @@ import { checkUpdate, installUpdate } from './updates.ts'
 import { countAll } from './codes.ts'
 import { inside } from './folders.ts'
 import { folderName } from './exporter.ts'
-import type { CodeCount } from '../shared/codes.ts'
+import { hasCode, type CodeCount } from '../shared/codes.ts'
 
 const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff']
 const isPhoto = (file: string) => PHOTO_TYPES.includes(path.extname(file).slice(1).toLowerCase())
@@ -252,6 +252,20 @@ app.whenReady().then(async () => {
       catch (e) { console.error(e); failed.push(name) }
     }
     return { moved: names.size - failed.length, failed }
+  })
+
+  ipcMain.handle('addCode', async (_e, id: string, code: string) => await haveDone() ? store.moveCoded(id, String(code)) : null)
+
+  ipcMain.handle('moveCoded', async () => {
+    const moved: string[] = [], failed: string[] = []
+    const due = (await store.list()).filter(a => a.waiting && hasCode(a.address))
+    for (const [i, a] of due.entries()) {
+      const name = `${a.address}, ${a.region}`
+      progress(`Apartment ${i + 1} of ${due.length}: ${name}`)
+      try { await store.moveCoded(a.id); moved.push(name) }
+      catch (e) { console.error(e); failed.push(name) }
+    }
+    return { moved, failed }
   })
 
   ipcMain.handle('saveAndExit', async (_e, id: string) => {

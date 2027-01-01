@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { Apartment } from '../shared/types.ts'
-import { folderName } from './exporter.ts'
+import { contentKey, folderName, numbered } from './exporter.ts'
 
 const JSON_NAME = 'apartment.json'
 const INDEX = '.photoprep'
@@ -146,17 +146,21 @@ export async function readWip(folder: string): Promise<Entry | null> {
     // Η γραφή του χρήστη κρατιέται (π.χ. «26/Α»), εκτός αν ο φάκελος μετονομάστηκε.
     const label = (dir: string, text?: string) => {
       const name = path.basename(dir).normalize('NFC')
-      return text && [name, name.replace(/ \(\d+\)$/, '')].includes(folderName(text).normalize('NFC')) ? text : name
+      return text && [name, name.replace(/ \(\d{1,2}\)$/, '')].includes(folderName(text).normalize('NFC')) ? text : name
     }
     const known = saved?.photos.filter(p => files.includes(p)) ?? []
     const photos = [...known, ...files.filter(f => !known.includes(f))]
     // Αλλαγή μέσα στην εφαρμογή σημαίνει ότι οι τελικές φωτογραφίες του φακέλου δεν ισχύουν πια.
     const changed = Object.keys(saved?.edits ?? {}).length || saved?.noListing?.length || photos.join('\n') !== files.join('\n')
+    // Τελειωμένο μένει όσο οι τελικές του αντιστοιχούν στις τωρινές φωτογραφίες και επεξεργασίες.
+    const waiting = !!saved?.finished && saved.finished.key === contentKey({ ...saved, photos })
+      && (await countImages(folder, 'INTERNET') ?? 0) >= photos.length
     return wipEntry(folder, {
       ...saved,
       id: saved?.id ?? await folderId(folder),
       region: label(path.dirname(folder), saved?.region), address: label(folder, saved?.address),
-      photos, ready: changed ? undefined : await readyOutput(folder, photos.length),
+      photos, waiting: waiting || undefined,
+      ready: changed || saved?.finished ? undefined : await readyOutput(folder, photos.length),
       createdAt: saved?.createdAt ?? (await fs.stat(folder)).birthtime.toISOString(),
       exported: undefined
     })
@@ -187,6 +191,44 @@ async function freeFolder(base: string) {
   let folder = base
   for (let i = 2; await exists(folder); i++) folder = `${base} (${i})`
   return folder
+}
+
+// Βάζει τις νέες τελικές φωτογραφίες μέσα στον φάκελο εργασίας, δίπλα στα πρωτότυπα, που δεν αλλάζουν.
+export async function placeOutput(built: string, entry: Entry, trash: (target: string) => Promise<void>) {
+  const folder = entry.photosDir!
+  const stage = (name: string) => path.join(folder, `.${name}.tmp`)
+  const made: string[] = []
+  for (const name of OUTPUT) {
+    await remove(stage(name))
+    if (!await exists(path.join(built, name))) continue
+    await fs.cp(path.join(built, name), stage(name), { recursive: true })
+    made.push(name)
+  }
+  for (const name of await outputDirs(folder)) {
+    const old = path.join(folder, name)
+    await trash(old).catch(async e => {
+      // Χωρίς Κάδο σβήνονται μόνο όσες έφτιαξε η εφαρμογή. Του χρήστη μένουν στην άκρη.
+      console.error(e)
+      if (entry.apartment.finished) await remove(old)
+      else await rename(old, await freeFolder(`${old} (old)`))
+    })
+  }
+  for (const name of made) await rename(stage(name), path.join(folder, name))
+}
+
+const outputDirs = async (folder: string) => (await fs.readdir(folder, { withFileTypes: true }))
+  .filter(e => e.isDirectory() && OUTPUT.includes(e.name.toUpperCase())).map(e => e.name)
+
+// Στήνει τον τελικό φάκελο από όσα έφτιαξε ήδη το Save & Export, χωρίς να ξαναφτιάξει τις φωτογραφίες.
+export async function collectOutput(entry: Entry, built: string): Promise<string[]> {
+  const folder = entry.photosDir!, { photos } = entry.apartment
+  await remove(built)
+  await fs.mkdir(built, { recursive: true })
+  for (const name of await outputDirs(folder))
+    await fs.cp(path.join(folder, name), path.join(built, name.toUpperCase()), { recursive: true })
+  const rawFiles = photos.map((photo, i) => numbered(photo, i, photos.length))
+  for (const [i, photo] of photos.entries()) await fs.copyFile(path.join(folder, photo), path.join(built, rawFiles[i]))
+  return rawFiles
 }
 
 // Ένα έτοιμο διαμέρισμα περνάει στον DONE όπως είναι: ίδια αρχεία, ίδια ονόματα.

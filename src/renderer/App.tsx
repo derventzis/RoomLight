@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AddResult, Apartment, Api } from '../shared/types.ts'
 import { NewApartment } from './NewApartment.tsx'
+import { hasCode } from '../shared/codes.ts'
+import { AddCode } from './AddCode.tsx'
 import { Codes } from './Codes.tsx'
 import { Copies } from './Copies.tsx'
 import { LightCrop } from './LightCrop.tsx'
@@ -21,8 +23,8 @@ export const thumb = (a: Apartment, photo: string) =>
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
 
-interface Notice { text: string; ok?: boolean; folder?: () => Promise<void>; next?: Apartment; undo?: () => void; stay?: boolean }
-// folder: ανοίγει τον φάκελο με το αποτέλεσμα, next: το επόμενο διαμέρισμα σε εξέλιξη
+interface Notice { text: string; ok?: boolean; folder?: () => Promise<void>; next?: Apartment; code?: Apartment; undo?: () => void; stay?: boolean }
+// folder: ανοίγει τον φάκελο με το αποτέλεσμα, next: το επόμενο διαμέρισμα σε εξέλιξη, code: τελειωμένο που περιμένει κωδικό
 
 export function App() {
   const [items, setItems] = useState<Apartment[]>([])
@@ -39,6 +41,8 @@ export function App() {
   const [update, setUpdate] = useState<string | null>(null)
   const [copying, setCopying] = useState(false)
   const [counting, setCounting] = useState(false)
+  const [coding, setCoding] = useState<Apartment | null>(null) // σε ποιο μπαίνει κωδικός
+  const tried = useRef(new Set<string>()) // όσα δεν μεταφέρθηκαν ξαναδοκιμάζονται όταν γυρίζουμε στην εφαρμογή
   const [help, setHelp] = useState(false)
   useEffect(() => window.api.onProgress(text => setProgress(current => current === null ? null : text)), [])
 
@@ -65,7 +69,7 @@ export function App() {
   useEffect(() => { reload().catch(fail) }, [])
   // Η άλλη συσκευή μπορεί να άλλαξε τους φακέλους: ξαναδιαβάζουμε όταν γυρίζουμε στην εφαρμογή.
   useEffect(() => {
-    const onFocus = () => { reload().catch(fail) }
+    const onFocus = () => { tried.current.clear(); reload().catch(fail) }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
@@ -135,8 +139,8 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'F1' && !creating && !copying && !counting && progress === null) { e.preventDefault(); setHelp(true) }
-      if (help || !home || creating || copying || counting || progress !== null || !withCommand(e)) return
+      if (e.code === 'F1' && !creating && !copying && !counting && !coding && progress === null) { e.preventDefault(); setHelp(true) }
+      if (help || !home || creating || copying || counting || coding || progress !== null || !withCommand(e)) return
       // Με e.code, ώστε να δουλεύουν και με ελληνικό πληκτρολόγιο.
       if (e.code === 'KeyN') { e.preventDefault(); setCreating([]) }
       else if (e.code === 'KeyF') { e.preventDefault(); document.getElementById('search')?.focus() }
@@ -144,6 +148,19 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // Κωδικός που μπήκε με μετονομασία του φακέλου στον Explorer ή στον Finder: το τελειωμένο πάει στον DONE.
+  useEffect(() => {
+    if (!home || creating || copying || counting || coding || progress !== null) return
+    const due = items.filter(a => a.waiting && hasCode(a.address) && !tried.current.has(a.id))
+    if (!due.length) return
+    due.forEach(a => tried.current.add(a.id))
+    working('Moving to DONE', async () => {
+      const { moved, failed } = await window.api.moveCoded()
+      if (failed.length) setMessage(`Could not move to DONE: ${failed.join('; ')}`)
+      else if (moved.length) setNotice({ text: `Moved to DONE: ${moved.join('; ')}`, ok: true, stay: true })
+    })
   })
 
   // Ώσπου να διαβαστούν οι ρυθμίσεις, να μην αναβοσβήνει λάθος οθόνη.
@@ -194,19 +211,22 @@ export function App() {
           }}
           onRemove={async () => { if (await window.api.remove(open.id)) goHome() }}
           onOpenFolder={() => { window.api.openFolder(open.id).catch(fail) }}
+          onAddCode={() => setCoding(open)}
           onSaveAndExit={asIs => working(asIs ? 'Moving to DONE' : 'Save & Export', async () => {
             const result = await (asIs ? window.api.moveReady(open.id) : window.api.saveAndExit(open.id))
             if (!result) return
             setOpenId(null)
-            const waiting = items.filter(a => a.id !== open.id && !a.exported && !a.ready && a.photos.length).sort(byPlace)
+            const waiting = items.filter(a => a.id !== open.id && !a.exported && !a.ready && !a.waiting && a.photos.length).sort(byPlace)
             const next = waiting.find(a => byPlace(a, open) > 0) ?? waiting[0]
-            setNotice({ text: `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, folder: () => window.api.openFolder(open.id), next })
+            setNotice({ text: result.waiting ? `Done: ${open.address}, ${open.region}. It moves to DONE when you add its code.`
+              : `${asIs ? 'Moved to DONE' : 'Save & Export finished'}: ${open.address}, ${open.region}`, ok: true, code: result.waiting ? open : undefined, folder: () => window.api.openFolder(open.id), next })
           })}
           onChange={next => setItems(all => all.map(a => a.id === next.id ? next : a))} />
       ) : (
         <Home items={items} query={query} view={view} area={shownArea} onError={fail}
           onOpen={id => { setOpenId(id); setNotice(null) }}
           onCreate={paths => setCreating(paths)}
+          onAddCode={setCoding}
           onMoveReady={ids => working('Moving to DONE', async () => {
             const result = await window.api.moveAllReady(ids)
             if (!result) return
@@ -222,6 +242,7 @@ export function App() {
           {notice.ok && <Icon name="check" />}
           <p>{notice.text}</p>
           {notice.folder && <button onClick={() => { notice.folder!().catch(fail) }}>Open folder</button>}
+          {notice.code && <button onClick={() => { setCoding(notice.code!); setNotice(null) }}>Add code</button>}
           {notice.next && <button className="primary" onClick={() => { setOpenId(notice.next!.id); setNotice(null) }}>Next: {notice.next.address}</button>}
           {notice.undo && <button onClick={() => { setNotice(null); notice.undo!() }}><Icon name="undo" />Undo</button>}
           <button className="icon" aria-label="Dismiss message" onClick={() => setNotice(null)}><Icon name="close" /></button>
@@ -237,6 +258,17 @@ export function App() {
           </div>
         </Modal>
       )}
+
+      {coding && <AddCode apartment={coding} onClose={() => setCoding(null)} onAdd={code => {
+        const { id, region } = coding
+        setCoding(null)
+        working('Moving to DONE', async () => {
+          const result = await window.api.addCode(id, code)
+          if (!result) return
+          setOpenId(null)
+          setNotice({ text: `Moved to DONE with code ${code}: ${coding.address}, ${region}`, ok: true, folder: () => window.api.openFolder(id) })
+        })
+      }} />}
 
       {help && <Shortcuts onClose={() => setHelp(false)} />}
 

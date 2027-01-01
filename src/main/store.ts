@@ -11,8 +11,9 @@ import { buildOutput, contentKey, renderPhoto } from './exporter.ts'
 import { makeCopies } from './copies.ts'
 import { makeZip } from './zip.ts'
 import { adoptLocal, doneFolder, exists, indexFile, patchesOf, publish, rawOf, readApartment, readJson, remove as removeDir,
-  rename, reopen, discard, scanDone, scanWip, thumbOf, wipFolder, legacyFolder, readWip, wipEntry, hasOutput, carryExtras, moveToDone, writeApartment, writeIndex, type Entry } from './folders.ts'
+  rename, reopen, discard, isOurs, placeOutput, collectOutput, scanDone, scanWip, thumbOf, wipFolder, legacyFolder, readWip, wipEntry, hasOutput, carryExtras, moveToDone, writeApartment, writeIndex, type Entry } from './folders.ts'
 import { sanitizeSettings, type Settings } from '../shared/settings.ts'
+import { cleanCode, hasCode, withCode } from '../shared/codes.ts'
 import { isReorder, toggle } from '../shared/order.ts'
 import { canonicalRegion } from '../shared/match.ts'
 
@@ -63,6 +64,8 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
       const other = known.get(entry.apartment.id)
       // Διπλό αντίγραφο από το sync: κρατάμε το πιο πρόσφατο.
       if (other && other.exported === entry.exported && (other.apartment.updatedAt ?? '') > (entry.apartment.updatedAt ?? '')) continue
+      // Υπόλοιπο στο WIP χωρίς φωτογραφίες (π.χ. βίντεο, όταν δεν υπάρχει Κάδος) δεν κρύβει το τελειωμένο.
+      if (other?.exported && !entry.apartment.photos.length) continue
       known.set(entry.apartment.id, entry)
     }
     return [...known.values()].sort((a, b) => a.apartment.createdAt.localeCompare(b.apartment.createdAt))
@@ -129,7 +132,7 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
   }
 
   async function write(entry: Entry, apartment: Apartment): Promise<Apartment> {
-    entry.apartment = { ...apartment, ready: undefined, updatedAt: new Date().toISOString() }
+    entry.apartment = { ...apartment, ready: undefined, waiting: undefined, updatedAt: new Date().toISOString() }
     await writeApartment(entry.dir, entry.apartment)
     return entry.apartment
   }
@@ -202,6 +205,40 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
     await rename(db, db + '.migrated')
   }
 
+  // Τοποθετεί τον έτοιμο φάκελο στον DONE και βγάζει το διαμέρισμα από το WIP.
+  async function deliver(
+    entry: Entry, built: string, rawFiles: string[], exportDir: string, previous: Apartment | null
+  ): Promise<ExportResult> {
+    const { id } = entry.apartment
+    const result = await publish(built, rawFiles, exportDir, entry.apartment, previous)
+    const record: Apartment = { ...entry.apartment, ...result, ready: undefined, waiting: undefined, finished: undefined,
+      exported: new Date().toISOString() }
+    // Πρώτα γράφονται τα στοιχεία στον DONE και μετά σβήνεται το WIP.
+    await writeIndex(exportDir, record)
+    const patches = path.join(entry.dir, 'patches')
+    const target = doneFolder(exportDir, record)
+    if (!entry.exported) {
+      if (entry.photosDir) await carryExtras(entry, target)
+      if (await exists(patches))
+        await fs.cp(patches, path.join(cacheDir, path.basename(id), 'patches'), { recursive: true })
+      if (!entry.photosDir) await discard(entry.dir)
+      else {
+        const folder = entry.photosDir
+        await trash(folder).catch(async e => {
+          // Χωρίς Κάδο (π.χ. δίσκος δικτύου) φεύγουν μόνο όσα βρίσκονται πια στον DONE.
+          console.error(e)
+          for (const photo of entry.apartment.photos) await removeDir(rawOf(entry, photo, exportDir))
+          if (entry.apartment.waiting) for (const name of ['INTERNET', 'WATERMARK']) await removeDir(path.join(folder, name))
+          await removeDir(entry.dir)
+          await fs.rmdir(folder).catch(() => {}) // μόνο αν άδειασε
+        })
+        await fs.rmdir(path.dirname(folder)).catch(() => {}) // μόνο αν άδειασε η περιοχή
+      }
+    }
+    known.delete(id)
+    return { path: target }
+  }
+
   const settingsFile = path.join(root, 'settings.json')
   const logoPath = path.join(root, 'logo.png')
 
@@ -234,12 +271,15 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
       return renderPhoto(await raw(entry, photo), patchesOf(entry, photo), edit, 1600, true)
     }),
 
-    // «Save & Export»: φτιάχνει τους τελικούς φακέλους στον DONE και βγάζει το διαμέρισμα από το WIP.
+    // «Save & Export»: φτιάχνει τις τελικές φωτογραφίες. Χωρίς κωδικό στο όνομα μένουν στον φάκελο του WIP και το
+    // διαμέρισμα περιμένει. Με κωδικό, ή όταν διορθώνεται κάτι που είναι ήδη στον DONE, πάει κατευθείαν εκεί.
     saveAndExit: (id: string, progress: (text: string) => void): Promise<ExportResult> => serial(async () => {
       const config = await settings()
       if (!config.exportDir || !await exists(config.exportDir)) throw new Error('The DONE folder was not found.')
-      const entry = await find(id)
+      let entry = await find(id)
       if (!entry.apartment.photos.length) throw new Error('This apartment has no photos yet.')
+      const previous = await readJson(indexFile(config.exportDir, id))
+      const direct = entry.exported || hasCode(entry.apartment.address) || !!previous && await isOurs(config.exportDir, previous)
       // Στήνεται πρώτα τοπικά, ώστε να μη συγχρονίζονται μισά αρχεία.
       const built = path.join(root, 'build', path.basename(id))
       try {
@@ -249,32 +289,42 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
           patches: photo => patchesOf(entry, photo),
           watermark: config.logo ? { file: logoPath, logo: config.logo, settings: config.watermark } : null
         }, (done, total) => progress(`Photo ${done} of ${total}`))
-        progress('Moving to the DONE folder…')
-        const previous = await readJson(indexFile(config.exportDir, id))
-        const result = await publish(built, rawFiles, config.exportDir, entry.apartment, previous)
-        const record: Apartment = { ...entry.apartment, ...result, ready: undefined, exported: new Date().toISOString() }
-        // Πρώτα γράφονται τα στοιχεία στον DONE και μετά σβήνεται το WIP.
-        await writeIndex(config.exportDir, record)
-        const patches = path.join(entry.dir, 'patches')
-        const target = doneFolder(config.exportDir, record)
-        if (!entry.exported) {
-          if (entry.photosDir) await carryExtras(entry, target)
-          if (await exists(patches))
-            await fs.cp(patches, path.join(cacheDir, path.basename(id), 'patches'), { recursive: true })
-          if (!entry.photosDir) await discard(entry.dir)
-          else {
-            const folder = entry.photosDir
-            await trash(folder).catch(async e => {
-              // Χωρίς Κάδο (π.χ. δίσκος δικτύου) φεύγουν μόνο όσα βρίσκονται πια στον DONE.
-              console.error(e)
-              for (const photo of entry.apartment.photos) await removeDir(await raw(entry, photo))
-              await removeDir(entry.dir)
-            })
-            await fs.rmdir(path.dirname(folder)).catch(() => {}) // μόνο αν άδειασε η περιοχή
-          }
+        if (direct) {
+          progress('Moving to the DONE folder…')
+          return await deliver(entry, built, rawFiles, config.exportDir, previous)
         }
-        known.delete(id)
-        return { path: target }
+        progress('Saving the finished photos…')
+        if (!entry.photosDir) {
+          // Η παλιά διάταξη δεν έχει θέση για τις τελικές: περνάει πρώτα στη νέα.
+          const old = entry.dir
+          entry = await reopen(entry, config.exportDir, await workDir())
+          known.set(id, entry)
+          await discard(old)
+        }
+        await placeOutput(built, entry, trash)
+        await write(entry, { ...entry.apartment, finished: { at: new Date().toISOString(), key: contentKey(entry.apartment) } })
+        return { path: entry.photosDir!, waiting: true }
+      } finally {
+        await removeDir(built)
+      }
+    }),
+
+    // Ένα τελειωμένο πάει στον DONE όταν έχει κωδικό: από την εφαρμογή (`code`) ή από τη μετονομασία του φακέλου του.
+    moveCoded: (id: string, code?: string): Promise<ExportResult> => serial(async () => {
+      const { exportDir } = await settings()
+      if (!exportDir || !await exists(exportDir)) throw new Error('The DONE folder was not found.')
+      const entry = await find(id)
+      if (entry.exported || !entry.photosDir || !entry.apartment.waiting)
+        throw new Error('The photos have changed since they were finished. Use Save & Export again.')
+      const clean = code === undefined ? null : cleanCode(code)
+      if (code !== undefined && !clean) throw new Error('Enter a property code with at least 3 digits, like 1234 or 1234-1235.')
+      const address = clean ? withCode(entry.apartment.address, clean) : entry.apartment.address
+      if (!hasCode(address)) throw new Error('This apartment has no property code yet.')
+      const built = path.join(root, 'build', path.basename(id))
+      try {
+        const rawFiles = await collectOutput(entry, built)
+        return await deliver({ ...entry, apartment: { ...entry.apartment, address } }, built, rawFiles, exportDir,
+          await readJson(indexFile(exportDir, id)))
       } finally {
         await removeDir(built)
       }
@@ -436,7 +486,8 @@ export function createStore(root: string, now = () => Date.now(), trash: (target
 
     hasOutput: async (id: string) => {
       const entry = await find(id)
-      return !entry.exported && !!entry.photosDir && hasOutput(entry.photosDir)
+      // Όσες έφτιαξε η ίδια η εφαρμογή αντικαθίστανται χωρίς ερώτηση.
+      return !entry.exported && !!entry.photosDir && !entry.apartment.finished && hasOutput(entry.photosDir)
     }
   }
 }

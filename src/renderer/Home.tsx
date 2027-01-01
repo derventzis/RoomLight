@@ -12,6 +12,7 @@ interface Props {
   area: string | null
   onOpen(id: string): void
   onCreate(paths: string[]): void
+  onAddCode(a: Apartment): void
   onMoveReady(ids: string[]): void
   onError(e: unknown): void
 }
@@ -24,9 +25,10 @@ export const byPlace = (a: Apartment, b: Apartment) =>
 const CLOSED = 'closedGroups'
 const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(CLOSED) ?? '[]') } catch { return [] } }
 
-// Δύο ομάδες, όπως η ομαδοποίηση του file explorer: όσα είναι σε εξέλιξη και τα exported.
+// Δύο ομάδες, όπως η ομαδοποίηση του file explorer: όσα είναι σε εξέλιξη και τα τελειωμένα.
+// Στα τελειωμένα πρώτα όσα περιμένουν κωδικό: βρίσκονται ακόμη στο WIP.
 // Ανάμεσά τους όσα του WIP έχουν ήδη έτοιμες φωτογραφίες και περιμένουν μόνο τη μεταφορά στον DONE.
-export function Home({ items, query, view, area, onOpen, onCreate, onMoveReady, onError }: Props) {
+export function Home({ items, query, view, area, onOpen, onCreate, onAddCode, onMoveReady, onError }: Props) {
   const drop = useFileDrop(onCreate, onError)
   const [closed, setClosed] = useState(readClosed)
   // Στην αναζήτηση ανοίγουν όλες, αλλιώς ένα αποτέλεσμα θα έμενε κρυμμένο.
@@ -45,9 +47,9 @@ export function Home({ items, query, view, area, onOpen, onCreate, onMoveReady, 
   const found = items.filter(a => query || ((view === 'all' || statusOf(a) === view) && (!area || a.region === area)))
     .filter(a => suggestRegions(query, [`${a.address} ${a.region}`]).length > 0)
     .sort(byPlace)
-  const wip = found.filter(a => !a.exported && !a.ready)
+  const wip = found.filter(a => statusOf(a) === 'wip')
   const ready = found.filter(a => a.ready)
-  const exported = found.filter(a => a.exported)
+  const waiting = found.filter(a => a.waiting), exported = found.filter(a => a.exported)
 
   const shows = (name: View) => !query && (view === 'all' || view === name)
 
@@ -58,11 +60,12 @@ export function Home({ items, query, view, area, onOpen, onCreate, onMoveReady, 
         <span className="cover">
           {a.photos.length > 0 ? <img src={thumb(a, a.photos[0])} alt="" loading="lazy" /> : <Icon name="addPhoto" />}
           {a.ready && <span className="ready-tag">Ready</span>}
-          {!a.exported && !a.ready && edited > 0 && <i className="lit" style={{ width: `${100 * edited / a.photos.length}%` }} />}
-          {a.exported && <span className="done" title="Done"><Icon name="check" /></span>}
+          {statusOf(a) === 'wip' && edited > 0 && <i className="lit" style={{ width: `${100 * edited / a.photos.length}%` }} />}
+          {a.waiting && <span className="code-tag">Needs code</span>}
+          {(a.exported || a.waiting) && <span className="done" title="Done"><Icon name="check" /></span>}
         </span>
         <strong>{a.address}</strong>
-        <small>{a.region}, {!a.photos.length ? 'no photos yet' : !a.exported && edited > 0 ? `${edited} of ${a.photos.length} edited` : count(a.photos.length)}</small>
+        <small>{a.region}, {!a.photos.length ? 'no photos yet' : statusOf(a) !== 'exported' && edited > 0 ? `${edited} of ${a.photos.length} edited` : count(a.photos.length)}</small>
       </button>
     )
   }
@@ -93,10 +96,18 @@ export function Home({ items, query, view, area, onOpen, onCreate, onMoveReady, 
             <div className="covers">{ready.map(tile)}</div>
           </details>
         )}
-        {exported.length > 0 && (
+        {waiting.length + exported.length > 0 && (
           <details {...group('exported')}>
-            <summary><Icon name="next" />Done <span>{exported.length}</span></summary>
-            <div className="covers">{exported.map(tile)}</div>
+            <summary><Icon name="next" />Done <span>{waiting.length + exported.length}</span></summary>
+            <div className="covers">
+              {waiting.map(a => (
+                <div key={a.id} className="waiting">
+                  {tile(a)}
+                  <button aria-label={`Add code: ${a.address}`} onClick={() => onAddCode(a)}><Icon name="hash" />Add code</button>
+                </div>
+              ))}
+              {exported.map(tile)}
+            </div>
           </details>
         )}
       </>}

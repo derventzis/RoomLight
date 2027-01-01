@@ -15,6 +15,8 @@ export interface Apartment {
   folder?: string // μόνο στα exported: ο τελικός φάκελος, σε σχέση με τον DONE (με «/»)
   published?: { path: string; size: number }[] // τα πρωτότυπα που γράψαμε εκεί, για να τον αναγνωρίζουμε
   ready?: { internet: number; listing: number; watermark: number } // WIP με έτοιμες τελικές φωτογραφίες· υπολογίζεται, δεν αποθηκεύεται
+  finished?: { at: string; key: string } // Save & Export χωρίς κωδικό: οι τελικές είναι στον φάκελο του WIP. key: το περιεχόμενο που είχαν
+  waiting?: boolean // τελειωμένο που περιμένει κωδικό για να πάει στον DONE· υπολογίζεται, δεν αποθηκεύεται
   edits?: Record<string, Edit> // ανά όνομα φωτογραφίας· λείπει όση δεν έχει επεξεργασία
 }
 
@@ -30,6 +32,7 @@ export interface AutoResult {
 
 export interface ExportResult {
   path: string
+  waiting?: boolean // έμεινε στο WIP ώσπου να μπει κωδικός
 }
 
 export interface Api {
@@ -39,6 +42,8 @@ export interface Api {
   saveAndExit(id: string): Promise<ExportResult | null>
   moveReady(id: string): Promise<ExportResult | null> // ένα έτοιμο διαμέρισμα στον DONE, όπως είναι
   moveAllReady(ids: string[]): Promise<{ moved: number; failed: string[] } | null> // null: ακυρώθηκε
+  addCode(id: string, code: string): Promise<ExportResult | null> // ο κωδικός μπαίνει στο όνομα και το διαμέρισμα πάει στον DONE
+  moveCoded(): Promise<{ moved: string[]; failed: string[] }> // όσα πήραν κωδικό με μετονομασία του φακέλου τους
   pickWorkDir(): Promise<Settings>
   onProgress(listener: (text: string) => void): () => void
   list(): Promise<Apartment[]>

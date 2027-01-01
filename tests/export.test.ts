@@ -44,17 +44,17 @@ test('WIP → Save & Export → DONE → διόρθωση → ξανά DONE', as
   await store.setLogo(logo)
   await store.saveSettings({ watermark: { size: 25, position: 'bottom-right', opacity: 100 } })
 
-  const { apartment: { id } } = await store.create('Λαμία', 'Δοκιμής 26', sources)
+  const { apartment: { id } } = await store.create('Λαμία', 'Δοκιμής 26 (1234)', sources)
   assert.equal((await fs.readdir(wip)).length, 1)
   await store.saveEdit(id, 'a.jpg', crop)
   await store.setListing(id, 'b.jpg', true)
 
   // Μια δεύτερη συσκευή με τους ίδιους φακέλους βλέπει τις αλλαγές.
   const other = await device('other')
-  assert.deepEqual((await other.list()).map(a => [a.address, a.noListing]), [['Δοκιμής 26', ['b.jpg']]])
+  assert.deepEqual((await other.list()).map(a => [a.address, a.noListing]), [['Δοκιμής 26 (1234)', ['b.jpg']]])
 
   const result = await store.saveAndExit(id, () => {})
-  assert.equal(result.path, path.join(done, 'Λαμία', 'Δοκιμής 26'))
+  assert.equal(result.path, path.join(done, 'Λαμία', 'Δοκιμής 26 (1234)'))
   assert.deepEqual(await fs.readdir(wip), [], 'φεύγει από το WIP')
   assert.deepEqual(await tree(result.path), [
     '01.jpg', '02.jpg', '03.jpg',
@@ -88,7 +88,7 @@ test('WIP → Save & Export → DONE → διόρθωση → ξανά DONE', as
 
   const again = await store.saveAndExit(id, () => {})
   assert.equal(again.path, result.path, 'αντικαθιστά τον ίδιο φάκελο')
-  assert.deepEqual(await fs.readdir(path.join(done, 'Λαμία')), ['Δοκιμής 26'])
+  assert.deepEqual(await fs.readdir(path.join(done, 'Λαμία')), ['Δοκιμής 26 (1234)'])
   assert.equal((await sharp(file('INTERNET/03.jpg')).metadata()).width, 200, 'η a πήγε τρίτη')
   await fs.stat(file('σημείωση.txt'))
 
@@ -119,7 +119,7 @@ test('WIP → Save & Export → DONE → διόρθωση → ξανά DONE', as
 
   // Νέο διαμέρισμα στην ίδια διεύθυνση δεν πατάει υπάρχοντα φάκελο.
   await fs.rename(moved, result.path)
-  const { apartment: second } = await store.create('Λαμία', 'Δοκιμής 26', sources)
+  const { apartment: second } = await store.create('Λαμία', 'Δοκιμής 26 (1234)', sources)
   assert.equal((await store.saveAndExit(second.id, () => {})).path, result.path + ' (2)')
 
   // Τελειωμένο δεν διαγράφεται από την εφαρμογή.
@@ -212,7 +212,7 @@ test('Save & Export με webp: τα αρχεία δεν μένουν κλειδ�
   const { work, wip, store } = await setup(t)
   const source = path.join(work, 'w.webp')
   await sharp({ create: { width: 800, height: 600, channels: 3, background: '#888888' } }).webp().toFile(source)
-  const { apartment: { id } } = await store.create('Λαμία', 'Οδός 2', [source])
+  const { apartment: { id } } = await store.create('Λαμία', 'Οδός 2 (1234)', [source])
   await store.saveAndExit(id, () => {})
   assert.deepEqual(await fs.readdir(wip), [])
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Apartment } from '../shared/types.ts'
 import type { Settings } from '../shared/settings.ts'
+import { hasCode } from '../shared/codes.ts'
 import { photoNumber } from '../shared/order.ts'
 import { thumb } from './App.tsx'
 import { Icon } from './ui.tsx'
@@ -8,15 +9,16 @@ import { Icon } from './ui.tsx'
 interface Props {
   apartment: Apartment
   settings: Settings | null
+  onAddCode(): void
   onSave(asIs: boolean): void
   onOpen(photo: string): void
 }
 
 // Τελικός έλεγχος: οι φωτογραφίες με την τελική σειρά και μεγάλη προβολή αν μείνει ο δείκτης 1".
-export function Review({ apartment, settings, onSave, onOpen }: Props) {
+export function Review({ apartment, settings, onAddCode, onSave, onOpen }: Props) {
   const [big, setBig] = useState<string | null>(null)
   const timer = useRef(0)
-  const { photos, ready } = apartment
+  const { photos, ready, waiting } = apartment
   const excluded = new Set(apartment.noListing)
   const listed = ready?.listing ?? photos.filter(p => !excluded.has(p)).length
   const marked = ready ? ready.watermark > 0 : !!settings?.logo
@@ -46,7 +48,8 @@ export function Review({ apartment, settings, onSave, onOpen }: Props) {
       </section>
       <aside className="tools export">
         <section>
-          <h2>{ready ? 'Already finished' : 'What will be created'}</h2>
+          <h2>{waiting ? 'Done, waiting for its code' : ready ? 'Already finished' : 'What will be created'}</h2>
+          {waiting && <p className="hint">The finished photos are in the apartment’s WIP folder. It moves to DONE when you add its property code.</p>}
           {ready && <p className="hint">The apartment’s folder already has all its finished photos.</p>}
           <ul className="tree">
             <li>{folder(apartment.address, photos.length, `Originals, inside ${apartment.region}`)}
@@ -64,11 +67,13 @@ export function Review({ apartment, settings, onSave, onOpen }: Props) {
         </section>
         {settings?.exportDir && <section><h2>DONE folder</h2><p className="path">{settings.exportDir}</p></section>}
         <section className="commit">
+          {waiting && <button className="primary" onClick={onAddCode}>Add code and move to DONE</button>}
           {ready && <>
             <button className="primary" onClick={() => onSave(true)}>Move to DONE as is</button>
             <p className="hint">To replace them with new ones made from the originals, use Save &amp; Export.</p>
           </>}
-          <button className={ready ? '' : 'primary'} onClick={() => onSave(false)}>Save &amp; Export</button>
+          <button className={ready || waiting ? '' : 'primary'} onClick={() => onSave(false)}>{waiting ? 'Save & Export again' : 'Save & Export'}</button>
+          {!waiting && !ready && !apartment.exported && !hasCode(apartment.address) && <p className="hint">It stays in WIP, marked as done, until you add its property code.</p>}
           <p className="hint">Hover over a photo for a larger view, or click it to edit.</p>
         </section>
       </aside>

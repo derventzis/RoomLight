@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { countCodes } from '../src/shared/codes.ts'
+import { cleanCode, countCodes, hasCode, withCode } from '../src/shared/codes.ts'
 import { countAll } from '../src/main/codes.ts'
 
 for (const [name, expected] of [
@@ -39,4 +39,15 @@ test('μετράει όλους τους υποφακέλους, όχι τον �
     ]
   })
   await assert.rejects(countAll(path.join(base, 'λείπει')), /could not be read/)
+})
+
+test('κωδικός που στέλνει ένα τελειωμένο στον DONE', () => {
+  for (const name of ['Ερμού 10 (1234)', 'Ερμού 10 (1234-1235)', 'Ερμού 10 (-1234)', 'Ερμού 10 (A1234)']) assert.ok(hasCode(name), name)
+  for (const name of ['Ερμού 10', 'Ερμού 1000', 'Ερμού 10 (2)', 'Ερμού 10 ()', 'Ερμού 10 (2ος όροφος)', 'Ερμού 10 (1234']) assert.ok(!hasCode(name), name)
+  assert.equal(cleanCode(' 1234, 1235 '), '1234-1235')
+  assert.equal(cleanCode('(1234-1235)'), '1234-1235')
+  for (const text of ['', '-', '12', '1234 αύριο']) assert.equal(cleanCode(text), null, text)
+  assert.equal(withCode('Ερμού 10', '1234'), 'Ερμού 10 (1234)')
+  assert.equal(withCode('Ερμού 10 (2)', '1234'), 'Ερμού 10 (1234)')
+  assert.equal(withCode('Ερμού 10 (ισόγειο)', '1234'), 'Ερμού 10 (1234) (ισόγειο)')
 })
